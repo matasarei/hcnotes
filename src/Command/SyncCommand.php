@@ -2,7 +2,10 @@
 
 namespace App\Command;
 
+use App\Embedding\Embedder;
+use App\Embedding\EmbedderUnavailable;
 use App\Repository\ArticleRepository;
+use App\Service\Chunker;
 use App\Service\ContentParser;
 use Symfony\Component\Console\Attribute\AsCommand;
 use Symfony\Component\Console\Command\Command;
@@ -20,6 +23,8 @@ class SyncCommand extends Command
     public function __construct(
         private readonly ArticleRepository $repository,
         private readonly ContentParser $parser,
+        private readonly Embedder $embedder,
+        private readonly Chunker $chunker,
         private readonly string $contentDir,
     ) {
         parent::__construct();
@@ -44,6 +49,7 @@ class SyncCommand extends Command
         }
 
         $count = 0;
+        $semantic = true;
         foreach ($finder as $file) {
             $parsed = $this->parser->parse($file->getContents());
             $fm = $parsed['frontmatter'];
@@ -60,16 +66,21 @@ class SyncCommand extends Command
             }
             $tags = is_array($fm['tags'] ?? null) ? implode(',', $fm['tags']) : ($fm['tags'] ?? '');
 
+            $description = $fm['description'] ?? null;
             $this->repository->upsert([
                 'slug'        => $slug,
                 'title'       => $title,
                 'content'     => $parsed['html'],
-                'description' => $fm['description'] ?? null,
+                'description' => $description,
                 'tags'        => $tags,
                 'date'        => $this->validDate($fm['date'] ?? null, $file->getRelativePathname(), $io),
                 'embedding'   => null,
                 'pinned'      => $this->isPinned($fm['pinned'] ?? null),
             ]);
+
+            if ($semantic) {
+                $semantic = $this->indexPassages($slug, $title, $description, $parsed['html'], $io);
+            }
 
             $io->writeln("  Indexed: <info>{$slug}</info> ({$title})");
             $count++;
@@ -77,6 +88,28 @@ class SyncCommand extends Command
 
         $io->success("Synced {$count} article(s).");
         return Command::SUCCESS;
+    }
+
+    /**
+     * Embeds the article's passages for semantic search. Without the model the
+     * sync carries on for full-text search, and says so once.
+     *
+     * @return bool false when the model is unavailable, so the caller stops trying
+     */
+    private function indexPassages(string $slug, string $title, ?string $description, string $html, SymfonyStyle $io): bool
+    {
+        try {
+            $chunks = array_map(
+                fn (string $text) => ['text' => $text, 'vector' => $this->embedder->embed($text)],
+                $this->chunker->chunks($title, $description, $html),
+            );
+        } catch (EmbedderUnavailable $e) {
+            $io->warning("Semantic search disabled, search is full-text only: {$e->getMessage()}");
+            return false;
+        }
+
+        $this->repository->replaceChunks($slug, $chunks);
+        return true;
     }
 
     /**

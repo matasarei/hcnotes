@@ -40,6 +40,19 @@ class ArticleRepository
         $this->addColumnIfMissing('search_index', 'pinned', 'INTEGER NOT NULL DEFAULT 0');
 
         $this->migrateFts();
+
+        // Passages of each article with their embeddings (float32, little-endian),
+        // replaced as a whole on every sync. See App\Service\Chunker.
+        $this->pdo->exec('
+            CREATE TABLE IF NOT EXISTS search_chunks (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                slug TEXT NOT NULL,
+                chunk_no INTEGER NOT NULL,
+                text TEXT NOT NULL,
+                embedding BLOB NOT NULL,
+                UNIQUE (slug, chunk_no)
+            )
+        ');
     }
 
     /**
@@ -152,6 +165,51 @@ class ArticleRepository
         $stmt->execute();
 
         return $stmt->fetchAll();
+    }
+
+    /**
+     * @param list<array{text: string, vector: list<float>}> $chunks
+     */
+    public function replaceChunks(string $slug, array $chunks): void
+    {
+        $this->pdo->beginTransaction();
+        try {
+            $this->pdo->prepare('DELETE FROM search_chunks WHERE slug = ?')->execute([$slug]);
+            $insert = $this->pdo->prepare('INSERT INTO search_chunks (slug, chunk_no, text, embedding) VALUES (?, ?, ?, ?)');
+            foreach (array_values($chunks) as $no => $chunk) {
+                $insert->bindValue(1, $slug);
+                $insert->bindValue(2, $no, PDO::PARAM_INT);
+                $insert->bindValue(3, $chunk['text']);
+                $insert->bindValue(4, pack('g*', ...$chunk['vector']), PDO::PARAM_LOB);
+                $insert->execute();
+            }
+            $this->pdo->commit();
+        } catch (\Throwable $e) {
+            $this->pdo->rollBack();
+            throw $e;
+        }
+    }
+
+    /**
+     * Every passage of every indexed article, with the article's metadata.
+     * Passages of a slug no longer in the index are left out.
+     *
+     * @return list<array{id: int, slug: string, title: string, description: ?string, tags: string, date: ?string, text: string, vector: list<float>}>
+     */
+    public function allChunks(): array
+    {
+        $rows = $this->pdo->query('
+            SELECT a.id, a.slug, a.title, a.description, a.tags, a.date, c.text, c.embedding
+            FROM search_chunks c
+            JOIN search_index a ON a.slug = c.slug
+            ORDER BY a.slug, c.chunk_no
+        ')->fetchAll();
+
+        return array_map(function (array $row) {
+            $row['vector'] = array_values(unpack('g*', $row['embedding']));
+            unset($row['embedding']);
+            return $row;
+        }, $rows);
     }
 
     public function findAll(): array

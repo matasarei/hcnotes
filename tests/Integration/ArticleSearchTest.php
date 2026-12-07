@@ -2,8 +2,10 @@
 
 namespace App\Tests\Integration;
 
+use App\Embedding\Embedder;
 use App\Repository\ArticleRepository;
 use App\Service\ArticleSearch;
+use App\Tests\Fixtures\FakeEmbedder;
 use PHPUnit\Framework\TestCase;
 
 class ArticleSearchTest extends TestCase
@@ -25,9 +27,79 @@ class ArticleSearchTest extends TestCase
         @unlink($this->dbPath);
     }
 
-    private function search(string $query): array
+    /**
+     * Full-text only: the embedder is unavailable, as on a host without the model.
+     */
+    private function search(string $query, ?Embedder $embedder = null): array
     {
-        return (new ArticleSearch($this->repo))->search($query);
+        return (new ArticleSearch($this->repo, $embedder ?? FakeEmbedder::unavailable()))->search($query);
+    }
+
+    /**
+     * Two articles whose words don't overlap a "vegetables" query, but whose
+     * meaning does (axis 0), and one about fruit (axis 1).
+     */
+    private function withChunks(FakeEmbedder $embedder): void
+    {
+        $this->repo->upsert(['slug' => 'garden', 'title' => 'My Garden', 'content' => '<p>Growing tomatoes</p>', 'date' => '2026-02-01']);
+        $this->repo->upsert(['slug' => 'orchard', 'title' => 'Orchard', 'content' => '<p>Apples and vegetables</p>', 'date' => '2026-02-02']);
+        $this->repo->upsert(['slug' => 'fruit', 'title' => 'Fruit', 'content' => '<p>Apples</p>', 'date' => '2026-02-03']);
+
+        foreach (['garden' => ['My Garden', 'Growing tomatoes'], 'orchard' => ['Orchard', 'Apples and vegetables'], 'fruit' => ['Fruit', 'Apples']] as $slug => $texts) {
+            $this->repo->replaceChunks($slug, array_map(fn ($t) => ['text' => $t, 'vector' => $embedder->embed($t)], $texts));
+        }
+    }
+
+    private function topicEmbedder(): FakeEmbedder
+    {
+        return new FakeEmbedder(['tomatoes' => 0, 'vegetables' => 0, 'apples' => 1, 'growing' => 2]);
+    }
+
+    public function testFindsArticlesByMeaningWithTheMatchedPassage(): void
+    {
+        $embedder = $this->topicEmbedder();
+        $this->withChunks($embedder);
+
+        $results = $this->search('tomatoes', $embedder);
+        $bySlug = array_column($results, null, 'slug');
+
+        $this->assertArrayHasKey('garden', $bySlug);
+        $this->assertSame('Growing tomatoes', $bySlug['garden']['snippet'], 'The best-matching passage is the snippet');
+        $this->assertArrayHasKey('orchard', $bySlug, 'Found by meaning: it never says "tomatoes"');
+        $this->assertArrayNotHasKey('fruit', $bySlug, 'Unrelated articles stay out');
+    }
+
+    public function testAnArticleBothListsAgreeOnRanksFirst(): void
+    {
+        $embedder = $this->topicEmbedder();
+        $this->withChunks($embedder);
+
+        // "vegetables": orchard matches by word and by meaning, garden by meaning only.
+        $this->assertSame(['orchard', 'garden'], array_column($this->search('vegetables', $embedder), 'slug'));
+    }
+
+    public function testFullTextStillAnswersWhenTheModelIsMissing(): void
+    {
+        $this->withChunks($this->topicEmbedder());
+
+        $this->assertSame(['orchard'], array_column($this->search('vegetables', FakeEmbedder::unavailable()), 'slug'));
+    }
+
+    public function testChunksOfAnArticleNoLongerIndexedAreIgnored(): void
+    {
+        $embedder = $this->topicEmbedder();
+        $this->repo->replaceChunks('gone', [['text' => 'tomatoes', 'vector' => $embedder->embed('tomatoes')]]);
+
+        $this->assertNotContains('gone', array_column($this->search('tomatoes', $embedder), 'slug'));
+    }
+
+    public function testOnlyTheCappedQueryIsEmbedded(): void
+    {
+        $embedder = $this->topicEmbedder();
+        $this->withChunks($embedder);
+
+        $query = str_repeat('x ', ArticleSearch::MAX_QUERY_LENGTH) . 'tomatoes';
+        $this->assertSame([], $this->search($query, $embedder));
     }
 
     public function testFindsArticlesByWordsInTitleAndBody(): void
