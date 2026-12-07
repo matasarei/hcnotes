@@ -22,6 +22,14 @@ class WebController extends AbstractController
         ]);
     }
 
+    #[Route('/articles', name: 'articles', methods: ['GET'])]
+    public function articles(): Response
+    {
+        return $this->render('articles.html.twig', [
+            'articles' => $this->withTags($this->repository->findAll()),
+        ]);
+    }
+
     #[Route('/about', name: 'about')]
     public function about(): Response
     {

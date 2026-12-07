@@ -13,7 +13,7 @@ class WebControllerTest extends WebTestCase
 
         $this->assertResponseIsSuccessful();
 
-        $link = $crawler->filter('.about .btn-link[href="/"]');
+        $link = $crawler->filter('.about .btn-link[href="/articles"]');
         $this->assertGreaterThan(
             0,
             $link->count(),
@@ -217,6 +217,51 @@ class WebControllerTest extends WebTestCase
         $all = $crawler->filter('.notes a[href="/articles"]');
         $this->assertSame(1, $all->count(), 'The home page links to the full article list');
         $this->assertMatchesRegularExpression('/all \d+ transmissions/i', $all->text());
+    }
+
+    public function testArticlesPageListsEveryArticleNewestFirst(): void
+    {
+        $client = static::createClient();
+
+        /** @var \App\Repository\ArticleRepository $repo */
+        $repo = static::getContainer()->get(\App\Repository\ArticleRepository::class);
+        $repo->upsert(['slug' => 'list-older-test', 'title' => 'Older In List', 'content' => '<p>x</p>', 'date' => '2001-01-01']);
+        $repo->upsert(['slug' => 'list-newer-test', 'title' => 'Newer In List', 'content' => '<p>x</p>', 'date' => '2001-01-02', 'pinned' => 1]);
+
+        $crawler = $client->request('GET', '/articles');
+
+        $this->assertResponseIsSuccessful();
+        $this->assertSame(1, $crawler->filter('h1')->count(), 'The articles page needs exactly one <h1>');
+        $this->assertStringContainsString('Articles', $crawler->filter('title')->text());
+
+        $slugs = $crawler->filter('.notes li a')->each(fn ($a) => $a->attr('href'));
+        $this->assertContains('/article/list-older-test', $slugs, 'Unpinned articles are listed too');
+        $this->assertContains('/article/list-newer-test', $slugs);
+        $this->assertLessThan(
+            array_search('/article/list-older-test', $slugs, true),
+            array_search('/article/list-newer-test', $slugs, true),
+            'Newest first'
+        );
+        $this->assertSame(
+            count($slugs),
+            count((static::getContainer()->get(\App\Repository\ArticleRepository::class))->findAll()),
+            'Every indexed article is listed'
+        );
+    }
+
+    public function testNavAndArticleBackLinkPointToTheArticleList(): void
+    {
+        $client = static::createClient();
+
+        /** @var \App\Repository\ArticleRepository $repo */
+        $repo = static::getContainer()->get(\App\Repository\ArticleRepository::class);
+        $repo->upsert(['slug' => 'back-link-test', 'title' => 'Back Link', 'content' => '<p>x</p>', 'date' => '2026-01-01']);
+
+        $crawler = $client->request('GET', '/article/back-link-test');
+
+        $this->assertResponseIsSuccessful();
+        $this->assertSame(1, $crawler->filter('.nav__links a[href="/articles"]')->count(), 'The nav links to the article list');
+        $this->assertSame(1, $crawler->filter('article a.back[href="/articles"]')->count(), 'An article goes back to the list');
     }
 
     public function testHomePageHasSeoTitleHeadingAndDescription(): void
@@ -473,5 +518,6 @@ class WebControllerTest extends WebTestCase
     {
         yield 'home' => ['/'];
         yield 'about' => ['/about'];
+        yield 'articles' => ['/articles'];
     }
 }

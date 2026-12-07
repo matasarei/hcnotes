@@ -1,0 +1,27 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Articles — HCNOTES{% endblock %}
+{% block description %}Every article on HCNOTES by Yevhen Matasar, software engineer: software development, AI agents, planning and the things I build on the side.{% endblock %}
+
+{% block content %}
+<section class="listing">
+    <div class="terminal">
+        <div class="terminal__bar">
+            <span class="dot dot--gl"></span>
+            <span class="dot dot--a2"></span>
+            <span class="dot dot--gr"></span>
+            <span class="path">~/hcnotes/transmissions — ssh</span>
+        </div>
+        <div class="terminal__body">
+            <p class="line"><span class="prompt"></span><span class="cmd">ls -t transmissions/</span></p>
+            <h1 class="listing__h">Articles</h1>
+            <p class="intro">Everything written here, newest first.</p>
+        </div>
+    </div>
+
+    {% include '_article_list.html.twig' with {
+        heading: articles|length ~ ' transmissions',
+        articles: articles,
+    } only %}
+</section>
+{% endblock %}

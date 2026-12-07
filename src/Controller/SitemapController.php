@@ -23,9 +23,15 @@ class SitemapController extends AbstractController
 
         $urls = [];
 
-        // findAll() orders by date DESC, so the first row carries the newest date.
+        // findAll() and findPinned() order by date DESC, so the first row carries
+        // the newest date. The home page lists only pinned articles; /articles all.
+        $pinned = $this->repository->findPinned();
         $urls[] = [
             'loc'     => $baseUrl . '/',
+            'lastmod' => $pinned ? $this->lastmod($pinned[0]) : null,
+        ];
+        $urls[] = [
+            'loc'     => $baseUrl . '/articles',
             'lastmod' => $articles ? $this->lastmod($articles[0]) : null,
         ];
         $urls[] = ['loc' => $baseUrl . '/about', 'lastmod' => null];

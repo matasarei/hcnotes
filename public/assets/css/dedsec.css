@@ -321,6 +321,15 @@ a:hover { color: var(--accent-2); }
 .notes small { color: var(--fg-dim); display: block; font-size: 0.8rem; margin-top: 0.3rem; }
 .tag { display: inline-block; color: var(--tag); margin-right: 0.5rem; }
 .tag::before { content: "#"; opacity: 0.6; }
+.notes__all { margin: 1.1rem 0 0; padding-top: 0.9rem; border-top: 1px solid var(--line); text-align: right; font-size: 0.9rem; }
+.notes__all a { color: var(--link); }
+.notes__all a:hover { color: var(--accent-2); }
+
+/* ---- /articles: the full list, with search --------------------------- */
+.listing { max-width: 700px; margin: 0 auto; padding: 7rem 1.25rem 4rem; position: relative; z-index: 2; }
+.listing .notes { margin-top: 1.6rem; }
+.listing__h { color: var(--white); font-size: clamp(1.6rem, 5vw, 2.2rem); margin: 0.4rem 0 0.8rem; }
+.listing .intro { margin-bottom: 0; }
 
 /* ---- article / prose (keeps AICMF article pages on-theme) ---------- */
 .prose {
@@ -677,6 +686,7 @@ body.lightbox-open { overflow: hidden; }
   .stack__repos a { white-space: normal; overflow-wrap: anywhere; }
   .stack__desc { margin: 0 0 0.45rem 1.3em; }
   .about { padding-top: 6rem; }
+  .listing { padding-top: 6rem; }
   .about__head { gap: 0.9rem; }
   .avatar { width: 70px; height: 70px; }
   .prose { margin-top: 5.5rem; padding: 1.6rem 1.3rem 2rem; }
