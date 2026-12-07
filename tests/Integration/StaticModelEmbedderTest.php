@@ -73,4 +73,40 @@ class StaticModelEmbedderTest extends TestCase
         $this->expectException(EmbedderUnavailable::class);
         (new StaticModelEmbedder($this->dir))->embed('red');
     }
+
+    /**
+     * @dataProvider malformedHeaders
+     */
+    public function testMalformedHeaderIsUnavailableNotAPhpError(string $header): void
+    {
+        $header = str_pad($header, (int) ceil(strlen($header) / 8) * 8, ' ');
+        file_put_contents($this->dir . '/model.safetensors', pack('P', strlen($header)) . $header . str_repeat("\0", 80));
+
+        $this->expectException(EmbedderUnavailable::class);
+        (new StaticModelEmbedder($this->dir))->embed('red');
+    }
+
+    public static function malformedHeaders(): iterable
+    {
+        yield 'tensor is a string' => ['{"embeddings":"x"}'];
+        yield 'shape is a string' => ['{"embeddings":{"dtype":"F32","shape":"5x4","data_offsets":[0,80]}}'];
+        yield 'shape has one axis' => ['{"embeddings":{"dtype":"F32","shape":[5],"data_offsets":[0,80]}}'];
+        yield 'shape is not ints' => ['{"embeddings":{"dtype":"F32","shape":["5","4"],"data_offsets":[0,80]}}'];
+        yield 'offsets missing' => ['{"embeddings":{"dtype":"F32","shape":[5,4]}}'];
+        yield 'offset is a string' => ['{"embeddings":{"dtype":"F32","shape":[5,4],"data_offsets":["0",80]}}'];
+        yield 'header is a list' => ['[1,2]'];
+    }
+
+    public function testModelPathThatIsADirectoryIsUnavailable(): void
+    {
+        unlink($this->dir . '/model.safetensors');
+        mkdir($this->dir . '/model.safetensors');
+
+        try {
+            $this->expectException(EmbedderUnavailable::class);
+            (new StaticModelEmbedder($this->dir))->embed('red');
+        } finally {
+            rmdir($this->dir . '/model.safetensors');
+        }
+    }
 }

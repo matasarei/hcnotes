@@ -83,34 +83,20 @@ final class StaticModelEmbedder implements Embedder
 
         $modelFile = $this->modelDir . '/model.safetensors';
         $vocabFile = $this->modelDir . '/vocab.txt';
-        if (!is_readable($modelFile) || !is_readable($vocabFile)) {
+        $handle = is_file($modelFile) && is_file($vocabFile) ? @fopen($modelFile, 'rb') : false;
+        if ($handle === false) {
             throw new EmbedderUnavailable("No embedding model in {$this->modelDir}");
         }
 
-        $handle = fopen($modelFile, 'rb');
-        $size = filesize($modelFile);
-        $lengthBytes = fread($handle, 8);
-        $headerLength = strlen($lengthBytes) === 8 ? unpack('P', $lengthBytes)[1] : 0;
-        if ($headerLength <= 0 || $headerLength > self::MAX_HEADER_BYTES || 8 + $headerLength > $size) {
+        try {
+            [$headerLength, $rows, $dimensions, $start] = $this->readHeader($handle, $modelFile);
+            $tokenizer = WordPieceTokenizer::fromVocabFile($vocabFile);
+            if ($tokenizer->size() !== $rows) {
+                throw new EmbedderUnavailable("Vocabulary has {$tokenizer->size()} tokens, the matrix {$rows} rows");
+            }
+        } catch (EmbedderUnavailable $e) {
             fclose($handle);
-            throw new EmbedderUnavailable("{$modelFile} is not a safetensors file");
-        }
-
-        $header = json_decode(fread($handle, $headerLength), true);
-        $tensor = is_array($header) ? ($header['embeddings'] ?? null) : null;
-        [$rows, $dimensions] = $tensor['shape'] ?? [0, 0];
-        $start = $tensor['data_offsets'][0] ?? -1;
-        if (($tensor['dtype'] ?? null) !== 'F32' || $rows <= 0 || $dimensions <= 0 || $start < 0
-            || 8 + $headerLength + $start + $rows * $dimensions * 4 > $size
-        ) {
-            fclose($handle);
-            throw new EmbedderUnavailable("{$modelFile} has no usable F32 \"embeddings\" tensor");
-        }
-
-        $tokenizer = WordPieceTokenizer::fromVocabFile($vocabFile);
-        if ($tokenizer->size() !== $rows) {
-            fclose($handle);
-            throw new EmbedderUnavailable("Vocabulary has {$tokenizer->size()} tokens, the matrix {$rows} rows");
+            throw $e;
         }
 
         $this->tokenizer = $tokenizer;
@@ -118,5 +104,38 @@ final class StaticModelEmbedder implements Embedder
         $this->dimensions = $dimensions;
         $this->maxChars = self::MAX_TOKENS * $tokenizer->medianTokenLength();
         $this->matrix = $handle;
+    }
+
+    /**
+     * Reads and checks the safetensors header: an 8-byte little-endian length,
+     * then JSON whose "embeddings" entry must be an F32 [rows, dims] tensor that
+     * fits in the file. Anything else is an unusable model, never a PHP error.
+     *
+     * @param resource $handle
+     * @return array{int, int, int, int} header length, rows, dimensions, data start
+     */
+    private function readHeader($handle, string $modelFile): array
+    {
+        $size = filesize($modelFile);
+        $lengthBytes = fread($handle, 8);
+        $headerLength = is_string($lengthBytes) && strlen($lengthBytes) === 8 ? unpack('P', $lengthBytes)[1] : 0;
+        if ($size === false || $headerLength <= 0 || $headerLength > self::MAX_HEADER_BYTES || 8 + $headerLength > $size) {
+            throw new EmbedderUnavailable("{$modelFile} is not a safetensors file");
+        }
+
+        $header = json_decode((string) fread($handle, $headerLength), true);
+        $tensor = is_array($header) ? ($header['embeddings'] ?? null) : null;
+        $shape = is_array($tensor) ? ($tensor['shape'] ?? null) : null;
+        $offsets = is_array($tensor) ? ($tensor['data_offsets'] ?? null) : null;
+        if (($tensor['dtype'] ?? null) !== 'F32'
+            || !is_array($shape) || !array_is_list($shape) || count($shape) !== 2
+            || !is_int($shape[0]) || !is_int($shape[1]) || $shape[0] <= 0 || $shape[1] <= 0
+            || !is_array($offsets) || !is_int($offsets[0] ?? null) || $offsets[0] < 0
+            || 8 + $headerLength + $offsets[0] + $shape[0] * $shape[1] * 4 > $size
+        ) {
+            throw new EmbedderUnavailable("{$modelFile} has no usable F32 \"embeddings\" tensor");
+        }
+
+        return [$headerLength, $shape[0], $shape[1], $offsets[0]];
     }
 }
