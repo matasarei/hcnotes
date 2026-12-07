@@ -3,14 +3,18 @@
 namespace App\Controller;
 
 use App\Repository\ArticleRepository;
+use App\Service\ArticleSearch;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
+use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\Routing\Attribute\Route;
 
 class WebController extends AbstractController
 {
-    public function __construct(private readonly ArticleRepository $repository)
-    {
+    public function __construct(
+        private readonly ArticleRepository $repository,
+        private readonly ArticleSearch $search,
+    ) {
     }
 
     #[Route('/', name: 'home')]
@@ -23,10 +27,14 @@ class WebController extends AbstractController
     }
 
     #[Route('/articles', name: 'articles', methods: ['GET'])]
-    public function articles(): Response
+    public function articles(Request $request): Response
     {
+        $query = trim($request->query->getString('q'));
+        $articles = $query === '' ? $this->repository->findAll() : $this->search->search($query);
+
         return $this->render('articles.html.twig', [
-            'articles' => $this->withTags($this->repository->findAll()),
+            'articles' => $this->withTags($articles),
+            'q'        => $query,
         ]);
     }
 

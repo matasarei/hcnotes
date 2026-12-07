@@ -2,7 +2,7 @@
 
 namespace App\Controller;
 
-use App\Repository\ArticleRepository;
+use App\Service\ArticleSearch;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -10,7 +10,7 @@ use Symfony\Component\Routing\Attribute\Route;
 
 class SearchController extends AbstractController
 {
-    public function __construct(private readonly ArticleRepository $repository)
+    public function __construct(private readonly ArticleSearch $search)
     {
     }
 
@@ -23,7 +23,7 @@ class SearchController extends AbstractController
             return $this->json(['error' => 'Missing query parameter "q"'], 400);
         }
 
-        $results = $this->repository->search($query);
+        $results = $this->search->search($query);
 
         $formatted = array_map(fn(array $row) => [
             'slug'        => $row['slug'],
@@ -31,6 +31,7 @@ class SearchController extends AbstractController
             'description' => $row['description'],
             'tags'        => $row['tags'] ? explode(',', $row['tags']) : [],
             'date'        => $row['date'],
+            'snippet'     => $row['snippet'],
         ], $results);
 
         return $this->json($formatted);

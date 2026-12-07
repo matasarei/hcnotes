@@ -2,6 +2,7 @@
 
 namespace App\Repository;
 
+use App\Service\PlainText;
 use PDO;
 
 class ArticleRepository
@@ -38,10 +39,50 @@ class ArticleRepository
         // untouched, so columns added later are added here when missing.
         $this->addColumnIfMissing('search_index', 'pinned', 'INTEGER NOT NULL DEFAULT 0');
 
-        $this->pdo->exec('
-            CREATE VIRTUAL TABLE IF NOT EXISTS search_fts
-            USING fts5(slug, title, content, content=search_index, content_rowid=id)
-        ');
+        $this->migrateFts();
+    }
+
+    /**
+     * search_fts holds each article's title and plain-text body under the
+     * article's id. It used to be an external-content table over the HTML: markup
+     * was searchable and an edit never reached the index. That table is replaced
+     * and refilled once.
+     */
+    private function migrateFts(): void
+    {
+        $sql = $this->pdo->query("SELECT sql FROM sqlite_master WHERE name = 'search_fts'")->fetchColumn();
+
+        if ($sql !== false && str_contains($sql, 'content=search_index')) {
+            $this->pdo->exec('DROP TABLE search_fts');
+            $sql = false;
+        }
+
+        if ($sql === false) {
+            $this->pdo->exec('CREATE VIRTUAL TABLE search_fts USING fts5(title, body)');
+            $this->rebuildFts();
+        }
+    }
+
+    private function rebuildFts(): void
+    {
+        $this->pdo->beginTransaction();
+        try {
+            $this->pdo->exec('DELETE FROM search_fts');
+            foreach ($this->pdo->query('SELECT id, title, content FROM search_index')->fetchAll() as $row) {
+                $this->indexFts((int) $row['id'], $row['title'], $row['content']);
+            }
+            $this->pdo->commit();
+        } catch (\Throwable $e) {
+            $this->pdo->rollBack();
+            throw $e;
+        }
+    }
+
+    private function indexFts(int $id, string $title, string $html): void
+    {
+        $this->pdo->prepare('DELETE FROM search_fts WHERE rowid = ?')->execute([$id]);
+        $this->pdo->prepare('INSERT INTO search_fts (rowid, title, body) VALUES (?, ?, ?)')
+            ->execute([$id, $title, PlainText::fromHtml($html)]);
     }
 
     private function addColumnIfMissing(string $table, string $column, string $definition): void
@@ -68,38 +109,47 @@ class ArticleRepository
                 updated_at = datetime(\'now\')
         ');
 
-        $stmt->execute([
-            ':slug'        => $article['slug'],
-            ':title'       => $article['title'],
-            ':content'     => $article['content'],
-            ':description' => $article['description'] ?? null,
-            ':tags'        => $article['tags'] ?? '',
-            ':date'        => $article['date'] ?? null,
-            ':embedding'   => $article['embedding'] ?? null,
-            ':pinned'      => empty($article['pinned']) ? 0 : 1,
-        ]);
+        $this->pdo->beginTransaction();
+        try {
+            $stmt->execute([
+                ':slug'        => $article['slug'],
+                ':title'       => $article['title'],
+                ':content'     => $article['content'],
+                ':description' => $article['description'] ?? null,
+                ':tags'        => $article['tags'] ?? '',
+                ':date'        => $article['date'] ?? null,
+                ':embedding'   => $article['embedding'] ?? null,
+                ':pinned'      => empty($article['pinned']) ? 0 : 1,
+            ]);
 
-        // Sync FTS5 index using a prepared statement (safe against injection)
-        $id = (int) $this->pdo->lastInsertId();
-        if ($id > 0) {
-            $fts = $this->pdo->prepare(
-                'INSERT INTO search_fts(rowid, slug, title, content) VALUES (?, ?, ?, ?)'
-            );
-            $fts->execute([$id, $article['slug'], $article['title'], $article['content']]);
+            // lastInsertId() is not set by the UPDATE branch of an upsert, so look the id up.
+            $id = $this->pdo->prepare('SELECT id FROM search_index WHERE slug = ?');
+            $id->execute([$article['slug']]);
+            $this->indexFts((int) $id->fetchColumn(), $article['title'], $article['content']);
+
+            $this->pdo->commit();
+        } catch (\Throwable $e) {
+            $this->pdo->rollBack();
+            throw $e;
         }
     }
 
-    public function search(string $query): array
+    /**
+     * @param string $match a ready FTS5 expression: callers quote user input
+     */
+    public function searchFts(string $match, int $limit): array
     {
-        $like = '%' . $query . '%';
         $stmt = $this->pdo->prepare('
-            SELECT id, slug, title, description, tags, date
-            FROM search_index
-            WHERE title LIKE :q OR content LIKE :q
-            ORDER BY updated_at DESC
-            LIMIT 20
+            SELECT a.id, a.slug, a.title, a.description, a.tags, a.date
+            FROM search_fts
+            JOIN search_index a ON a.id = search_fts.rowid
+            WHERE search_fts MATCH :match
+            ORDER BY bm25(search_fts, 5.0, 1.0)
+            LIMIT :limit
         ');
-        $stmt->execute([':q' => $like]);
+        $stmt->bindValue(':match', $match);
+        $stmt->bindValue(':limit', $limit, PDO::PARAM_INT);
+        $stmt->execute();
 
         return $stmt->fetchAll();
     }

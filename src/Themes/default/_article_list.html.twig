@@ -1,5 +1,6 @@
-{# One "transmissions" box: a heading, the given articles and an optional link
-   to the full list. Used by the home page (pinned) and /articles (all). #}
+{# One "transmissions" box: a heading, the given articles (with a matched
+   passage when search found one), an empty-state line and an optional link to
+   the full list. Used by the home page (pinned) and /articles (all, or results). #}
 <div class="notes">
     <div class="notes__h">{{ heading }}</div>
     {% if articles is not empty %}
@@ -11,9 +12,12 @@
                 {{ article.date }}
                 {% for tag in article.tagsArray %}<span class="tag">{{ tag }}</span>{% endfor %}
             </small>
+            {% if article.snippet is defined and article.snippet %}<p class="notes__snippet">{{ article.snippet }}</p>{% endif %}
         </li>
         {% endfor %}
     </ul>
+    {% elseif empty_text is defined and empty_text %}
+    <p class="notes__empty">{{ empty_text }}</p>
     {% endif %}
     {% if all_link is defined and all_link %}
     <p class="notes__all"><a href="/articles">{{ all_link }}</a></p>

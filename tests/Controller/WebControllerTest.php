@@ -249,6 +249,49 @@ class WebControllerTest extends WebTestCase
         );
     }
 
+    public function testArticlesPageHasASearchFormAndStaysIndexable(): void
+    {
+        $client = static::createClient();
+        $crawler = $client->request('GET', '/articles');
+
+        $this->assertResponseIsSuccessful();
+        $form = $crawler->filter('form[role="search"][method="get"][action="/articles"]');
+        $this->assertSame(1, $form->count(), 'The list has a plain GET search form that works without JS');
+        $this->assertSame(1, $form->filter('input[type="search"][name="q"]')->count());
+        $this->assertSame(0, $crawler->filter('meta[name="robots"]')->count(), 'The full list is indexable');
+    }
+
+    public function testArticlesSearchRendersResultsAndIsNotIndexed(): void
+    {
+        $client = static::createClient();
+
+        /** @var \App\Repository\ArticleRepository $repo */
+        $repo = static::getContainer()->get(\App\Repository\ArticleRepository::class);
+        $repo->upsert(['slug' => 'search-hit-test', 'title' => 'Zanzibarian Lighthouses', 'content' => '<p>x</p>', 'date' => '2026-01-01']);
+        $repo->upsert(['slug' => 'search-miss-test', 'title' => 'Something Else', 'content' => '<p>x</p>', 'date' => '2026-01-01']);
+
+        $crawler = $client->request('GET', '/articles?q=zanzibarian');
+
+        $this->assertResponseIsSuccessful();
+        $this->assertSame(1, $crawler->filter('.notes a[href="/article/search-hit-test"]')->count());
+        $this->assertSame(0, $crawler->filter('.notes a[href="/article/search-miss-test"]')->count());
+        $this->assertSame('zanzibarian', $crawler->filter('input[name="q"]')->attr('value'), 'The query stays in the box');
+        $this->assertSame('noindex,follow', $crawler->filter('meta[name="robots"]')->attr('content'));
+
+        $baseUrl = static::getContainer()->getParameter('site_base_url');
+        $this->assertSame($baseUrl . '/articles', $crawler->filter('link[rel="canonical"]')->attr('href'));
+    }
+
+    public function testArticlesSearchWithNoHitsSaysSo(): void
+    {
+        $client = static::createClient();
+        $crawler = $client->request('GET', '/articles?q=qwxzvbnmplk');
+
+        $this->assertResponseIsSuccessful();
+        $this->assertSame(0, $crawler->filter('.notes li')->count());
+        $this->assertStringContainsStringIgnoringCase('no transmissions match', $crawler->filter('.notes')->text());
+    }
+
     public function testNavAndArticleBackLinkPointToTheArticleList(): void
     {
         $client = static::createClient();

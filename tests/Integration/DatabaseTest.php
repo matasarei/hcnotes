@@ -91,7 +91,7 @@ class DatabaseTest extends TestCase
             'embedding' => null,
         ]);
 
-        $results = $this->repo->search('PHP');
+        $results = $this->repo->searchFts('"PHP"', 20);
         $this->assertCount(1, $results);
         $this->assertSame('php-tips', $results[0]['slug']);
     }
@@ -136,6 +136,39 @@ class DatabaseTest extends TestCase
 
             $repo->upsert(['slug' => 'legacy', 'title' => 'Legacy', 'content' => 'c', 'pinned' => 1]);
             $this->assertSame(['legacy'], array_column($repo->findPinned(), 'slug'));
+        } finally {
+            @unlink($legacyPath);
+        }
+    }
+
+    public function testEditedArticleIsFoundByItsNewWordsOnly(): void
+    {
+        $this->repo->upsert(['slug' => 'edited', 'title' => 'Edited', 'content' => '<p>alpha bravo</p>']);
+        $this->repo->upsert(['slug' => 'edited', 'title' => 'Edited', 'content' => '<p>charlie delta</p>']);
+
+        $this->assertSame(['edited'], array_column($this->repo->searchFts('"charlie"', 20), 'slug'));
+        $this->assertSame([], $this->repo->searchFts('"alpha"', 20), 'Removed words must leave the index');
+    }
+
+    public function testLegacyExternalContentFtsIsReplacedAndRebuilt(): void
+    {
+        $legacyPath = sys_get_temp_dir() . '/aicmf_legacy_fts_' . uniqid() . '.db';
+        $pdo = new \PDO('sqlite:' . $legacyPath);
+        $pdo->exec("CREATE TABLE search_index (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, slug TEXT UNIQUE NOT NULL, title TEXT NOT NULL,
+            content TEXT NOT NULL, description TEXT, tags TEXT DEFAULT '', date TEXT, embedding TEXT,
+            created_at TEXT DEFAULT (datetime('now')), updated_at TEXT DEFAULT (datetime('now')))");
+        $pdo->exec('CREATE VIRTUAL TABLE search_fts USING fts5(slug, title, content, content=search_index, content_rowid=id)');
+        $pdo->exec("INSERT INTO search_index (slug, title, content) VALUES ('legacy', 'Legacy', '<p>fresh <em>words</em></p>')");
+        // The stale token an edit used to leave behind:
+        $pdo->exec("INSERT INTO search_fts (rowid, slug, title, content) VALUES (1, 'legacy', 'Legacy', 'stale')");
+        unset($pdo);
+
+        try {
+            $repo = new ArticleRepository($legacyPath);
+            $this->assertSame(['legacy'], array_column($repo->searchFts('"fresh"', 20), 'slug'));
+            $this->assertSame([], $repo->searchFts('"stale"', 20));
+            $this->assertSame([], $repo->searchFts('"em"', 20), 'Markup is not indexed');
         } finally {
             @unlink($legacyPath);
         }

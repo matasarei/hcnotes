@@ -329,7 +329,17 @@ a:hover { color: var(--accent-2); }
 .listing { max-width: 700px; margin: 0 auto; padding: 7rem 1.25rem 4rem; position: relative; z-index: 2; }
 .listing .notes { margin-top: 1.6rem; }
 .listing__h { color: var(--white); font-size: clamp(1.6rem, 5vw, 2.2rem); margin: 0.4rem 0 0.8rem; }
-.listing .intro { margin-bottom: 0; }
+.listing .intro { margin-bottom: 1.2rem; }
+.search { display: flex; align-items: center; gap: 0.6rem; border: 1px solid var(--line); padding: 0.45rem 0.6rem; background: rgba(0, 0, 0, 0.5); }
+.search:focus-within { border-color: var(--accent-2); }
+.search__label { color: var(--fg-dim); white-space: nowrap; }
+.search__input { flex: 1 1 auto; min-width: 0; background: transparent; border: none; outline: none; color: var(--white); font: inherit; caret-color: var(--accent-2); }
+.search__input::placeholder { color: var(--fg-dim); opacity: 0.7; }
+.search__input::-webkit-search-cancel-button { filter: grayscale(1); }
+.search__go { background: none; border: 1px solid var(--line); color: var(--fg); font: inherit; padding: 0.15rem 0.7rem; cursor: pointer; }
+.search__go:hover, .search__go:focus-visible { color: var(--accent-2); border-color: var(--accent-2); }
+.notes__snippet { margin: 0.45rem 0 0; color: var(--fg); font-size: 0.88rem; line-height: 1.55; opacity: 0.85; }
+.notes__empty { margin: 0; color: var(--fg-dim); }
 
 /* ---- article / prose (keeps AICMF article pages on-theme) ---------- */
 .prose {
