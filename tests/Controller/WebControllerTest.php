@@ -199,6 +199,26 @@ class WebControllerTest extends WebTestCase
         $this->assertStringContainsString('Tech Lead', $crawler->filter('.about__bio')->text(), 'The bio still says what the job is today');
     }
 
+    public function testHomePageListsOnlyPinnedArticlesAndLinksToAllArticles(): void
+    {
+        $client = static::createClient();
+
+        /** @var \App\Repository\ArticleRepository $repo */
+        $repo = static::getContainer()->get(\App\Repository\ArticleRepository::class);
+        $repo->upsert(['slug' => 'home-pinned-test', 'title' => 'Pinned On Home', 'content' => '<p>x</p>', 'date' => '2026-05-01', 'pinned' => 1]);
+        $repo->upsert(['slug' => 'home-unpinned-test', 'title' => 'Not On Home', 'content' => '<p>x</p>', 'date' => '2026-05-02', 'pinned' => 0]);
+
+        $crawler = $client->request('GET', '/');
+
+        $this->assertResponseIsSuccessful();
+        $this->assertSame(1, $crawler->filter('.notes a[href="/article/home-pinned-test"]')->count(), 'A pinned article is listed on the home page');
+        $this->assertSame(0, $crawler->filter('a[href="/article/home-unpinned-test"]')->count(), 'An unpinned article stays off the home page');
+
+        $all = $crawler->filter('.notes a[href="/articles"]');
+        $this->assertSame(1, $all->count(), 'The home page links to the full article list');
+        $this->assertMatchesRegularExpression('/all \d+ transmissions/i', $all->text());
+    }
+
     public function testHomePageHasSeoTitleHeadingAndDescription(): void
     {
         $client = static::createClient();

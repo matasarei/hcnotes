@@ -104,4 +104,40 @@ class DatabaseTest extends TestCase
         $all = $this->repo->findAll();
         $this->assertCount(2, $all);
     }
+
+    public function testPinnedFlagRoundTripsAndFindPinnedListsOnlyPinned(): void
+    {
+        $this->repo->upsert(['slug' => 'old-pin', 'title' => 'Old pin', 'content' => 'c', 'date' => '2026-01-01', 'pinned' => 1]);
+        $this->repo->upsert(['slug' => 'new-pin', 'title' => 'New pin', 'content' => 'c', 'date' => '2026-02-01', 'pinned' => 1]);
+        $this->repo->upsert(['slug' => 'plain', 'title' => 'Plain', 'content' => 'c', 'date' => '2026-03-01']);
+
+        $this->assertSame(1, (int) $this->repo->findBySlug('new-pin')['pinned']);
+        $this->assertSame(0, (int) $this->repo->findBySlug('plain')['pinned'], 'Articles are unpinned by default');
+        $this->assertSame(['new-pin', 'old-pin'], array_column($this->repo->findPinned(), 'slug'), 'Pinned articles, newest first');
+
+        $this->repo->upsert(['slug' => 'new-pin', 'title' => 'New pin', 'content' => 'c', 'date' => '2026-02-01', 'pinned' => 0]);
+        $this->assertSame(['old-pin'], array_column($this->repo->findPinned(), 'slug'), 'An upsert can unpin');
+    }
+
+    public function testExistingDatabaseWithoutPinnedColumnIsMigrated(): void
+    {
+        $legacyPath = sys_get_temp_dir() . '/aicmf_legacy_' . uniqid() . '.db';
+        $pdo = new \PDO('sqlite:' . $legacyPath);
+        $pdo->exec("CREATE TABLE search_index (
+            id INTEGER PRIMARY KEY AUTOINCREMENT, slug TEXT UNIQUE NOT NULL, title TEXT NOT NULL,
+            content TEXT NOT NULL, description TEXT, tags TEXT DEFAULT '', date TEXT, embedding TEXT,
+            created_at TEXT DEFAULT (datetime('now')), updated_at TEXT DEFAULT (datetime('now')))");
+        $pdo->exec("INSERT INTO search_index (slug, title, content) VALUES ('legacy', 'Legacy', 'c')");
+        unset($pdo);
+
+        try {
+            $repo = new ArticleRepository($legacyPath);
+            $this->assertSame(0, (int) $repo->findBySlug('legacy')['pinned'], 'Existing rows read as unpinned');
+
+            $repo->upsert(['slug' => 'legacy', 'title' => 'Legacy', 'content' => 'c', 'pinned' => 1]);
+            $this->assertSame(['legacy'], array_column($repo->findPinned(), 'slug'));
+        } finally {
+            @unlink($legacyPath);
+        }
+    }
 }

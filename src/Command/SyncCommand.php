@@ -68,6 +68,7 @@ class SyncCommand extends Command
                 'tags'        => $tags,
                 'date'        => $this->validDate($fm['date'] ?? null, $file->getRelativePathname(), $io),
                 'embedding'   => null,
+                'pinned'      => $this->isPinned($fm['pinned'] ?? null),
             ]);
 
             $io->writeln("  Indexed: <info>{$slug}</info> ({$title})");
@@ -76,6 +77,15 @@ class SyncCommand extends Command
 
         $io->success("Synced {$count} article(s).");
         return Command::SUCCESS;
+    }
+
+    /**
+     * The parser hands back flat strings, so `pinned: true`, `yes` and `1` pin an
+     * article; anything else, or no line at all, leaves it unpinned.
+     */
+    private function isPinned(mixed $value): bool
+    {
+        return is_string($value) && in_array(strtolower($value), ['true', 'yes', '1'], true);
     }
 
     /**

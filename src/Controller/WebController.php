@@ -16,14 +16,10 @@ class WebController extends AbstractController
     #[Route('/', name: 'home')]
     public function index(): Response
     {
-        $articles = $this->repository->findAll();
-
-        $articles = array_map(function (array $row) {
-            $row['tagsArray'] = $row['tags'] ? explode(',', $row['tags']) : [];
-            return $row;
-        }, $articles);
-
-        return $this->render('index.html.twig', ['articles' => $articles]);
+        return $this->render('index.html.twig', [
+            'articles' => $this->withTags($this->repository->findPinned()),
+            'total'    => $this->repository->count(),
+        ]);
     }
 
     #[Route('/about', name: 'about')]
@@ -44,5 +40,13 @@ class WebController extends AbstractController
         $article['tagsArray'] = $article['tags'] ? explode(',', $article['tags']) : [];
 
         return $this->render('article.html.twig', ['article' => $article]);
+    }
+
+    private function withTags(array $articles): array
+    {
+        return array_map(function (array $row) {
+            $row['tagsArray'] = $row['tags'] ? explode(',', $row['tags']) : [];
+            return $row;
+        }, $articles);
     }
 }

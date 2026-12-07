@@ -28,10 +28,15 @@ class ArticleRepository
                 tags TEXT DEFAULT \'\',
                 date TEXT,
                 embedding TEXT,
+                pinned INTEGER NOT NULL DEFAULT 0,
                 created_at TEXT DEFAULT (datetime(\'now\')),
                 updated_at TEXT DEFAULT (datetime(\'now\'))
             )
         ');
+
+        // CREATE TABLE IF NOT EXISTS leaves an index built before a column existed
+        // untouched, so columns added later are added here when missing.
+        $this->addColumnIfMissing('search_index', 'pinned', 'INTEGER NOT NULL DEFAULT 0');
 
         $this->pdo->exec('
             CREATE VIRTUAL TABLE IF NOT EXISTS search_fts
@@ -39,11 +44,19 @@ class ArticleRepository
         ');
     }
 
+    private function addColumnIfMissing(string $table, string $column, string $definition): void
+    {
+        $columns = array_column($this->pdo->query("PRAGMA table_info({$table})")->fetchAll(), 'name');
+        if (!in_array($column, $columns, true)) {
+            $this->pdo->exec("ALTER TABLE {$table} ADD COLUMN {$column} {$definition}");
+        }
+    }
+
     public function upsert(array $article): void
     {
         $stmt = $this->pdo->prepare('
-            INSERT INTO search_index (slug, title, content, description, tags, date, embedding)
-            VALUES (:slug, :title, :content, :description, :tags, :date, :embedding)
+            INSERT INTO search_index (slug, title, content, description, tags, date, embedding, pinned)
+            VALUES (:slug, :title, :content, :description, :tags, :date, :embedding, :pinned)
             ON CONFLICT(slug) DO UPDATE SET
                 title = excluded.title,
                 content = excluded.content,
@@ -51,6 +64,7 @@ class ArticleRepository
                 tags = excluded.tags,
                 date = excluded.date,
                 embedding = excluded.embedding,
+                pinned = excluded.pinned,
                 updated_at = datetime(\'now\')
         ');
 
@@ -62,6 +76,7 @@ class ArticleRepository
             ':tags'        => $article['tags'] ?? '',
             ':date'        => $article['date'] ?? null,
             ':embedding'   => $article['embedding'] ?? null,
+            ':pinned'      => empty($article['pinned']) ? 0 : 1,
         ]);
 
         // Sync FTS5 index using a prepared statement (safe against injection)
@@ -92,12 +107,29 @@ class ArticleRepository
     public function findAll(): array
     {
         $stmt = $this->pdo->query('
-            SELECT id, slug, title, description, tags, date, updated_at
+            SELECT id, slug, title, description, tags, date, pinned, updated_at
             FROM search_index
             ORDER BY date DESC, updated_at DESC
         ');
 
         return $stmt->fetchAll();
+    }
+
+    public function findPinned(): array
+    {
+        $stmt = $this->pdo->query('
+            SELECT id, slug, title, description, tags, date, pinned, updated_at
+            FROM search_index
+            WHERE pinned = 1
+            ORDER BY date DESC, updated_at DESC
+        ');
+
+        return $stmt->fetchAll();
+    }
+
+    public function count(): int
+    {
+        return (int) $this->pdo->query('SELECT count(*) FROM search_index')->fetchColumn();
     }
 
     public function findBySlug(string $slug): ?array

@@ -3,6 +3,7 @@ title: You Still Have to Learn to Code
 date: 2026-09-24
 description: AI can build the app, and it will probably even work. But if you can't see how it works inside, you own a black box you can't judge, scale or maintain. Why you still have to learn to code.
 tags: [ai, agents, learning, craft]
+pinned: true
 ---
 
 > **TL;DR** — AI didn't take away the need to learn to code. Agents do the

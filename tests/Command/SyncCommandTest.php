@@ -139,4 +139,39 @@ MD);
         $article = $this->repo->findBySlug('articles-update');
         $this->assertSame('Updated', $article['title']);
     }
+
+    public function testSyncReadsThePinnedFlagFromFrontmatter(): void
+    {
+        $files = [
+            'pinned.md'  => "pinned: true\n",
+            'yes.md'     => "pinned: Yes\n",
+            'one.md'     => "pinned: 1\n",
+            'false.md'   => "pinned: false\n",
+            'absent.md'  => '',
+        ];
+        foreach ($files as $name => $line) {
+            file_put_contents($this->contentDir . '/articles/' . $name, "---\ntitle: {$name}\n{$line}---\nBody");
+        }
+
+        $this->createCommand()->execute([]);
+
+        $this->assertSame(1, (int) $this->repo->findBySlug('articles-pinned')['pinned']);
+        $this->assertSame(1, (int) $this->repo->findBySlug('articles-yes')['pinned']);
+        $this->assertSame(1, (int) $this->repo->findBySlug('articles-one')['pinned']);
+        $this->assertSame(0, (int) $this->repo->findBySlug('articles-false')['pinned']);
+        $this->assertSame(0, (int) $this->repo->findBySlug('articles-absent')['pinned']);
+    }
+
+    public function testRemovingThePinnedLineUnpinsOnTheNextSync(): void
+    {
+        $path = $this->contentDir . '/articles/flip.md';
+        file_put_contents($path, "---\ntitle: Flip\npinned: true\n---\nBody");
+        $tester = $this->createCommand();
+        $tester->execute([]);
+        $this->assertSame(1, (int) $this->repo->findBySlug('articles-flip')['pinned']);
+
+        file_put_contents($path, "---\ntitle: Flip\n---\nBody");
+        $tester->execute([]);
+        $this->assertSame(0, (int) $this->repo->findBySlug('articles-flip')['pinned']);
+    }
 }

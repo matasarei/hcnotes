@@ -3,6 +3,7 @@ title: The Keyboard I Always Needed
 date: 2026-09-18
 description: hcboard is an Android keyboard for everyday typing with a real Ctrl, Alt and Fn, and no network access. I built the first version with AI in about a day.
 tags: [ai, agents, android, keyboard, skills]
+pinned: true
 ---
 
 > **TL;DR** — [hcboard](https://github.com/matasarei/hcboard) is an Android

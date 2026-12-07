@@ -3,6 +3,7 @@ title: From CMS to Harness: How Web Development Changed, 2008-2026
 date: 2026-11-15
 description: How web development changed from 2008 to 2026: CMS sites and FTP, frameworks, no-code, AI chat, vibe-coding and the harness, as I remember it.
 tags: [history, development, ai, agents, harness]
+pinned: true
 ---
 
 > **TL;DR** - Eighteen years of building websites on one page. We started

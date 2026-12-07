@@ -41,9 +41,10 @@
         </div>
     </div>
 
-    {% if articles is defined and articles is not empty %}
+    {% if total > 0 %}
     <div class="notes">
         <div class="notes__h">transmissions</div>
+        {% if articles is not empty %}
         <ul>
             {% for article in articles %}
             <li>
@@ -55,6 +56,8 @@
             </li>
             {% endfor %}
         </ul>
+        {% endif %}
+        <p class="notes__all"><a href="/articles">all {{ total }} transmissions ›</a></p>
     </div>
     {% endif %}
 
