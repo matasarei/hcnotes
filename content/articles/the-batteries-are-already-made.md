@@ -1,234 +1,166 @@
 ---
 title: The Batteries Are Already Made
 date: 2026-09-07
-description: Last week I argued the Tabby code was worth having. The other objection, that building it with AI is not ethical, taken seriously: what it claims, what the courts and the code say, and what is better.
+description: The other objection to Tabby is that building it with AI is not ethical. What the courts and the code say, and what you give up by saying no.
 tags: [ai, ethics, open-source, haiku, copyright]
 ---
 
-> **TL;DR** — Last week's piece dealt with "slop" and skipped the harder
-> objection: that building this way is not ethical. Taken seriously, that is
-> four different objections with four different owners, and only one of them
-> is theft. No court has found that training a model on lawfully obtained
-> material is theft; what has been punished is piracy by the model maker,
-> which no subscriber can commit or undo. I read the Tabby repository: the
-> code is Haiku-style, disclosed in the commits, and it fixed six bugs in
-> Haiku's own tree that Haiku still has. If you still disagree, open models
-> exist, and they cost you capability. That trade is yours to make, and it
-> is not a rule for anyone else.
+> **TL;DR** - The harder objection to Tabby isn't "slop", it's that building
+> it with AI is not ethical. On copyright: nobody can certify where generated
+> code came from, but nobody certifies a human's patch either, and no court
+> has found training to be theft. Training is a sunk cost. The fork
+> kept out of Haiku's way and was still called disrespectful, which says the
+> objection is to AI itself. Meanwhile the code fixed six bugs in Haiku's own
+> tree. Use it or don't, but know what you give up.
 
 [Last week](/article/articles-the-alternative-is-nothing) I wrote about Tabby,
-the fork that got Haiku booting on PowerPC Macs after twenty years, and asked
-what the alternative was. That dealt with "slop". It skipped the harder
-objection, the one I've seen in more than one place, because it needs more
-than a paragraph: fine, it boots, but it's not ethical to build
-it this way.
+the fork that got Haiku booting on PowerPC Macs after twenty years. That dealt
+with "slop". The harder objection is a different one: fine, it boots, but it's
+not ethical to build it this way.
 
-That deserves thinking through instead of a shrug. And thinking it through
-starts with asking what the sentence actually says.
-
-## What "not ethical" actually says
-
-The best source is the Haiku forum itself, because when the argument
+When that argument
 [got its own thread](https://discuss.haiku-os.org/t/what-are-the-ai-usage-guidelines-for-core-os-contributions/19606)
-a core developer laid out reasons instead of a word. Four of them.
-Copyright: generated code has "ambiguous or incompatible licenses", so
-nobody can honestly certify where it came from. Climate: the energy behind
-training and running the models, and the scraper bots hammering the
-project's own servers to feed them. Labour: the people paid badly to label
-the training data. Lock-in: closed, subscription-only tools from a handful
-of companies, in a project whose whole point is not depending on them.
+on the Haiku forum, a core developer gave four reasons: copyright, the
+climate cost of the models, the badly paid people who label their training
+data, and lock-in to closed tools. It's a consistent position from someone
+who doesn't fly or drive for the same reasons, and who doesn't forbid
+anyone else.
 
-I went in expecting a fifth that nobody says out loud — people who spent a
-career on the building side reaching for "unethical" because it's a better
-word than "threatening". I didn't find it. I found a developer who doesn't
-fly or drive for the same reasons, and who framed the position as showing
-that building without LLMs is still possible, not as forbidding anyone else.
-That's a consistent person, and the best version of the other side is the
-one worth arguing with.
+Copyright comes first, because it's the one that sounds like theft. Nobody
+can certify where generated code came from, the argument goes. Fair. But
+who certifies where a human's code came from? I couldn't find a
+contributor agreement or a sign-off rule at Haiku. You put your name and
+the MIT notice at the top of the file, as the
+[coding guidelines](https://www.haiku-os.org/development/coding-guidelines)
+say, and a reviewer reads the code. Nobody asks whether you typed it,
+pasted it from Stack Overflow or brought it from an old job. The project
+trusts the person, and the person answers for it. A model can repeat a
+licensed snippet [verbatim](https://arxiv.org/html/2408.02487v1) too: same
+risk, same review, same person answering for it.
 
-The split matters because the four have different owners. Copyright is for
-courts and the companies that trained the models. Climate and labour are
-about an entire industry, where one subscriber is a rounding error. Lock-in
-is an engineering concern with an engineering answer. Behind one word,
-whichever is strongest at the moment does the talking and none of them ever
-gets settled. So let's settle them one at a time.
-
-## Is it theft? What the courts have said
-
-Three cases, all American, because that's where these questions have
-actually been tried. In
+And training isn't theft either, so far. In
 [Bartz v. Anthropic](https://natlawreview.com/article/ai-vs-authors-update-court-approves-historic-anthropic-settlement-while-meta)
-the judge ruled in June 2025 that training on lawfully purchased books is
-fair use; what was not fair use was downloading millions of them from pirate
-libraries, and that is what the $1.5 billion settlement, approved in July
-2026, paid for. Kadrey v. Meta reached the same conclusion on training the
-same month. And Doe v. GitHub, the one about code, has been narrowed to a
-single question — whether stripping licence text is actionable only for
-identical copies — which the Ninth Circuit
-[heard](https://courthousenews.com/ai-companies-urge-ninth-circuit-to-make-copyright-decisions-clear/)
-in February 2026 and has not yet decided.
-
-So the wrong that has actually been punished is *acquisition*, not
-*learning*: piracy, by the model maker. That is a wrong I can neither commit
-nor undo from my desk. Whether I subscribe or not, the books were downloaded
-or they weren't, and the settlement was paid. Calling my subscription theft
-borrows the guilt of a different act by a different party.
-
-The caveat: this is one country's law, it is recent, and it can move. I'll
-say at the end what would change my mind.
-
-## What a model takes from your code
-
-The theft argument pictures the model as a zip file of GitHub with a chat
-window on top. It isn't. Training turns text into weights — billions of
-numbers nudged until the model predicts the next token better — and what
-comes out is shaped by frequency: things that appeared thousands of times
-are reproduced closely, things that appeared once leave barely a trace.
-
-That cuts both ways. Memorisation is real: code models
-[do reproduce training data verbatim](https://arxiv.org/html/2408.02487v1),
-more so the more common the snippet, and Copilot's overlap filter
-[has been bypassed](https://arxiv.org/pdf/2210.17546). But the risk that
-leaves is a specific one — verbatim reproduction of one licensed snippet —
-and it is the same risk you carry with a human who pastes from Stack
-Overflow. You check it the same way: search a distinctive line, run a
-licence scanner, look up any block you couldn't have written yourself. What
-comes back verbatim most is boilerplate, which is also the least worth
-protecting, and structural similarity has never been treated as
-infringement by any court.
-
-"We don't know what it was trained on" is true. Anthropic's
-[current disclosure](https://crfm.stanford.edu/fmti/December-2025/company-reports/Anthropic_FinalReport_FMTI2025.html)
-is one paragraph. The EU's AI Act
-[changes that](https://www.mayerbrown.com/en/insights/publications/2025/08/eu-ai-act-news-rules-on-general-purpose-ai-start-applying-guidelines-and-template-for-summary-of-training-data-finalized):
-a structured summary of training content on a fixed template, due by
-August 2027 for models already on the market. The not-knowing has an expiry
-date.
+the court ruled that training on lawfully bought books is fair use. What got
+punished, with a $1.5 billion settlement, was downloading them from pirate
+libraries: a wrong by the model maker that I can neither commit nor undo
+from my desk.
 
 ## The batteries are already made
 
-Now the two objections that aren't about theft: climate and labour.
+That leaves climate and labour. Someone mined the lithium, someone built the
+factory, someone stood at the line. The batteries exist, and whether I buy
+one changes nothing about that. A model is the same object. Training is a
+sunk cost: Claude exists whether I subscribe or not, and my not subscribing
+un-trains nothing. What I pay for is running it, and for a hobby operating
+system that's the small part.
 
-Someone mined the lithium. Someone built the factory, and someone stood at
-the line. The batteries exist. Whether I buy one changes nothing about any
-of that; it already happened, and it keeps happening at a scale where my
-purchase doesn't register. A model is the same object. Training is a sunk
-cost. Claude exists whether I subscribe or not, and my not subscribing
-un-trains nothing. What the subscription pays for is inference — actually
-running the thing — and for a fork of a hobby operating system, or
-[a launcher for a 2010 game](/article/articles-my-own-private-azeroth), that
-is the small part.
+And everyone in this argument types on the same batteries. Can anyone in
+that forum thread guarantee their laptop was made the "ethical" way?
+Software has grey areas too. Haiku itself recreates BeOS, a commercial
+system, down to its API. Nobody calls that theft: they studied someone
+else's work and wrote their own, which is not far from what a model does.
+[My launcher](/article/articles-my-own-private-azeroth) runs a 2010 game its
+publisher no longer sells. Each of these is a line somebody drew.
 
-So the economic version of "it's not ethical to use it" doesn't hold. The
-harm it names happened before I showed up and continues regardless of me.
+The Haiku developer's line was cultural: show that software can still be
+built without LLMs. That's a fair choice for their project, not a duty for
+mine, and Sean Malseed, who built Tabby, honoured it. He didn't submit the
+code. He forked, named it, and said so on the first screen.
 
-But here's the honest turn. The Haiku developer's argument was never
-economic. It was cultural: show that building software without LLMs is
-possible. You can't refute a values choice with a cost argument, and I'm not
-going to try. What I can say is that it's a choice for their project, not a
-duty for mine. And Sean Malseed, who built Tabby, honoured that choice
-exactly the way you should honour a values choice you don't share: he didn't
-submit the code. He forked, named it, and said so on the first screen anyone
-sees.
+I thought that settled it. Then I opened a
+[pull request](https://github.com/ActionRetro/Tabby-PPC/pull/1) on the fork
+to replace the AGENTS.md it inherited from Haiku, which still says "No
+AI-generated code" in a tree built almost entirely with it. The first reply
+called iterating on Haiku's work with LLMs at all disrespectful. Not
+illegal, the commenter agreed, just "spitting in the face" of the
+developers' wishes. Another Haiku user pointed out that the upstream policy
+is about licence uncertainty, and the thread ended with "Enjoy your orphan
+grinding machine".
 
-One more thing, for later: the laptop this is typed on, and the G4 Tabby
-boots on, sit on a supply chain that nobody in that
-thread has audited either. Every tool does. Where you stop caring is a
-choice, and it is always a choice.
+That isn't one of the four reasons. Some people don't want AI anywhere near
+this code, in anyone's project. They're allowed to feel that, but nothing
+will answer it, because it isn't asking a question.
 
 ## Where the AI actually wins
 
 "There is no chance that LLM generated code would meet Haiku's high
-standards" is a claim about code, and code can be read. So I cloned
-[Tabby](https://github.com/ActionRetro/Tabby-PPC) and diffed it against the
-upstream commit it forked from.
+standards" is a claim about code, and code can be read. So I diffed
+[Tabby](https://github.com/ActionRetro/Tabby-PPC) against the upstream
+commit it forked from. The authored work is about 18,000 lines across 265
+files, the missing organs of a twenty-year-old skeleton: PCI, interrupts,
+ATA, sound, USB, AltiVec. Haiku's own checkstyle tool puts it in the same
+band as upstream's drivers. There are three TODOs in the whole thing, every
+commit explains the symptom, the cause and what was checked, and 163 of the
+174 commits name the model that helped. Nothing is hidden.
 
-Strip out the vendored parts and the authored work is about 18,000 lines
-across 265 files — PCI, interrupt controllers, ATA, input, sound, USB, page
-tables, signals, fork, AltiVec — the missing organs of a twenty-year-old
-skeleton. Run Haiku's own checkstyle tool over it and it lands in the same
-band as upstream's drivers. There are three TODOs in the whole thing and no
-FIXME, XXX or HACK, and every commit has a body explaining the symptom, the
-mechanism, the hardware it was seen on, and what was checked.
+While bringing up PowerPC, it also found and fixed six bugs in *shared*
+Haiku code, the code every architecture runs, that x86 never triggered:
 
-Then the part that turns the "high standards" argument around. While
-bringing up PowerPC, the work found and fixed six bugs in *shared* Haiku
-code — not the port, the code every architecture runs — that x86 never
-triggered. Upstream has not touched any of those files since the fork.
+- dangling pointers left by a job destructor crashed the launch daemon;
+- the package daemon freed a package twice when a commit failed;
+- the launch daemon's restart throttle was still a TODO;
+- a half-initialised ICU object crashed two locale formatters;
+- the boot scan gave up before a slow USB disk appeared;
+- an atomic test-and-set in a public header used a weak compare-exchange,
+  which x86 hides.
 
-- A job object's destructor left dangling pointers behind, and the launch
-  daemon crashed on them under timing jitter.
-- The package daemon freed a package twice when a commit failed after adding
-  it.
-- The launch daemon had a TODO for a restart throttle. Now it has one.
-- A half-initialised ICU object crashed two locale formatters.
-- The boot device scan gave up before a slow USB disk had finished
-  appearing.
-- An atomic test-and-set in a public header uses a weak compare-exchange,
-  which on x86 compiles to the same thing as the strong one, so nobody
-  noticed. Upstream master still has it today.
+They were real. A month later Haiku
+[fixed the ICU crash on its own](https://github.com/haiku/haiku/commit/dfaff659fa944da59db4014f50cde2daea9415bd),
+but worse: one check in one formatter, with the broken object kept around.
+Tabby's patch throws it away where it's created and covers both. The other
+formatter still has the bug in master, and the weak compare-exchange is
+still there too, as I write this.
 
-All six patches sit in a fork, and under the current policy none can be
-submitted. That's the cost of the standard, stated plainly: a rule that
-forbids the tool which just found six bugs in your tree is a rule that keeps
-the six bugs. You don't have to let it write your kernel. But not letting it
-*review* your kernel is, on this evidence, worse than letting it.
-
-And none of it is hidden or dressed up as something else: 163 of the 174
-commits carry a trailer naming the model that helped, and every new source
-file lists Claude as a co-author next to Sean's name. Anyone who wants to
-judge the code can see exactly how it was made.
-
-## My own shelf
-
-The same question applies to me. Everything I've written about here —
-[the launcher](/article/articles-my-own-private-azeroth),
-[the plugin](/article/articles-antigravity-companion-built-with-ai),
-[the CMS](/article/articles-aicmf-ai-first-cms) — was built with AI and
-published under MIT, and so were the libraries and plugins that predate it.
-
-What I actually do is simple. Commits say what was assisted. I read what I
-ship. I sign it, and the bug is mine — nobody gets to blame the tool. And if
-any of that code ends up in someone's training set, that is what the MIT
-licence says: take it, keep the notice. Theft needs an owner who objects. I
-don't. If you maintain something small and want a policy, mine is three
-lines: AI assistance is allowed; it's disclosed; the human who submits it
-signs it, and looks up any block they couldn't have written themselves.
+Under Haiku's policy none of these patches can be submitted, and nobody is
+trying: in that pull request I offered a rule that nothing from the fork
+ever goes upstream. That's the cost of the standard: a rule that forbids the
+tool which found these bugs keeps them, until a human trips over the same
+one months later. You don't have to let it write your kernel. But not
+letting it *review* your kernel is, on this evidence, worse.
 
 ## If you still disagree
 
-Then you have an honest option. There are models trained only on data their
-makers can account for — [Comma v0.1](https://arxiv.org/abs/2506.05209),
-[Apertus](https://arxiv.org/pdf/2509.14233) and
-[StarCoder2](https://arxiv.org/html/2402.19173) — built on openly licensed
-or opt-out-respecting data, with the weights and the data published. They
-answer the copyright objection, and the lock-in one too: the weights are
-yours, on your hardware, and nobody can cancel them from under you.
+Then you have an honest option: models trained only on data their makers can
+account for. [Comma](https://arxiv.org/abs/2506.05209) uses only openly
+licensed text.
+[Apertus](https://www.cscs.ch/science/computer-science-hpc/2026/apertus-15-building-the-next-generation-of-open-ai-infrastructure),
+whose 1.5 release came out in July, respects website opt-outs, even
+retroactively. [Olmo 3](https://arxiv.org/abs/2512.13961) publishes every
+token it was trained on. All three publish their weights, which answers
+lock-in too: they run on your hardware, and nobody can cancel them from
+under you.
 
-Here's the price. They are weaker by a generation or two, and none of them
-would have produced a Tabby-level result. They are weaker precisely
-*because* they are open: less data, more carefully chosen. And even the
-careful data isn't clean; a [2025 audit](https://arxiv.org/abs/2501.02628)
-of the permissive code set found mislabelled files and thousands of
-known-vulnerable ones.
+Here's the price. They are still a generation or two behind, and none of
+them would have produced Tabby. They are weaker precisely *because* they are
+careful: less data, chosen more strictly. And they still run on the same
+batteries. You pick where you stop, and that's fine, but your stop is not a
+rule for me, any more than mine is for Haiku. They chose. I respect it. If I
+ever want their kernel to do something it doesn't, I'll do what Sean did
+and fork it.
 
-And you still need a GPU to run them, made from metals mined and refined in
-places nobody in this argument has audited. The purity chain doesn't end.
-You pick where you stop, and picking is fine — but your stop is not a rule
-for me, any more than mine is for Haiku. They chose. I respect it. If I ever
-want their kernel to do something it doesn't, I'll do what Sean did and
-fork it.
+Others already have. [RenkuOS](https://renkuos.org/) forked Haiku in
+September for exactly this reason, so that AI-assisted code is allowed, and
+it still pulls in Haiku's changes every week. Since November it has merged
+more changes than Haiku itself, from about as many people. The people who
+wanted the tools didn't argue in the forum. They left and kept building.
 
 ## The score
 
-Using AI is better than not using it. Not as a slogan — as arithmetic.
-
-On one side: things that exist now and didn't before, built in weeks by
-people who had the idea and the judgement but not the years to type it out.
-Bugs found in code that had been read by humans for decades and shipped
-anyway. Fixes that sit in forks because a rule keeps the tool out and, with
-it, the fixes. On the other side: a theft that no court has found, a
-training cost that was sunk before anyone subscribed, and a supply chain
-that every tool on every desk already shares. If a court ever rules that
-learning itself is infringement, I'll write the follow-up. Until then, the
+Use it or don't. That's your call, and nobody should make it for you. But
+know what you give up: things built in weeks by people who had the idea and
+the judgement but not the years to type it out, and bugs found in code that
+humans had read for decades. What you avoid in exchange is a theft no court
+has found, a training cost sunk before you showed up, and a supply chain
+every tool on your desk already shares. If a court ever rules that learning
+itself is infringement, I'll write the follow-up. Until then, the
 alternative is still nothing, and nothing has never fixed a bug.
+
+> **Update, 2026-12-07.** Re-reading this, it took too long to get to the
+> point, so it's shorter now. The argument has since moved to
+> [a pull request](https://github.com/ActionRetro/Tabby-PPC/pull/1) I opened
+> on the fork, and it showed me the objection is to AI itself, so I wrote
+> about that too. Checking the six bugs again, I found Haiku had fixed one
+> on its own, which I missed the first time. The open models are newer,
+> there's a note on RenkuOS, an AI-friendly fork that started the same week
+> this was published, and the section about my own projects is gone; it
+> wandered off topic.
