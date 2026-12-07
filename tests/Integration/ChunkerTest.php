@@ -37,6 +37,13 @@ class ChunkerTest extends TestCase
         $this->assertSame('end start one two', $chunks[1]);
     }
 
+    public function testInlineMarkupAddsNoSpaceBeforePunctuation(): void
+    {
+        $chunks = (new Chunker())->chunks('T', null, '<p>My main, <a href="/x">Magazar</a>, is on my <em>about</em> page.</p>');
+
+        $this->assertSame('My main, Magazar, is on my about page.', $chunks[1]);
+    }
+
     public function testShortParagraphsAreGroupedUpToTheTarget(): void
     {
         $html = str_repeat('<p>' . $this->words(50) . '</p>', 6);   // 300 words
