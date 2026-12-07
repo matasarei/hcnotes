@@ -93,6 +93,15 @@ class ArticleSearchTest extends TestCase
         $this->assertNotContains('gone', array_column($this->search('tomatoes', $embedder), 'slug'));
     }
 
+    public function testPassagesFromAModelOfOtherDimensionsAreIgnored(): void
+    {
+        $this->repo->upsert(['slug' => 'stale', 'title' => 'Stale', 'content' => '<p>x</p>']);
+        // Indexed by an earlier 3-dim model; the query comes from the 4-dim one.
+        $this->repo->replaceChunks('stale', [['text' => 'tomatoes', 'vector' => [1.0, 0.0, 0.0]]]);
+
+        $this->assertNotContains('stale', array_column($this->search('tomatoes', $this->topicEmbedder()), 'slug'));
+    }
+
     public function testOnlyTheCappedQueryIsEmbedded(): void
     {
         $embedder = $this->topicEmbedder();

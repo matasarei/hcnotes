@@ -90,10 +90,15 @@ final class ArticleSearch
         }
 
         $best = [];
+        $dimensions = count($vector);
         foreach ($this->repository->allChunks() as $chunk) {
+            // A passage indexed by another model (before the next app:sync) cannot be compared.
+            if (count($chunk['vector']) !== $dimensions) {
+                continue;
+            }
             $similarity = 0.0;
             foreach ($chunk['vector'] as $i => $value) {
-                $similarity += $value * ($vector[$i] ?? 0.0);
+                $similarity += $value * $vector[$i];
             }
             if ($similarity >= self::MIN_SIMILARITY && $similarity > ($best[$chunk['slug']]['similarity'] ?? -1)) {
                 $best[$chunk['slug']] = $chunk + ['similarity' => $similarity, 'snippet' => $chunk['text']];
