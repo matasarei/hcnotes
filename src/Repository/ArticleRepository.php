@@ -60,35 +60,41 @@ class ArticleRepository
      * article's id. It used to be an external-content table over the HTML: markup
      * was searchable and an edit never reached the index. That table is replaced
      * and refilled once.
+     *
+     * Every request runs this, so the check is lock-free. Only a migration takes
+     * the write lock (BEGIN IMMEDIATE) and checks again under it, so two first
+     * requests after a deploy cannot both drop and create the table.
      */
     private function migrateFts(): void
     {
-        $sql = $this->pdo->query("SELECT sql FROM sqlite_master WHERE name = 'search_fts'")->fetchColumn();
-
-        if ($sql !== false && str_contains($sql, 'content=search_index')) {
-            $this->pdo->exec('DROP TABLE search_fts');
-            $sql = false;
+        if (!$this->ftsNeedsMigration()) {
+            return;
         }
 
-        if ($sql === false) {
-            $this->pdo->exec('CREATE VIRTUAL TABLE search_fts USING fts5(title, body)');
-            $this->rebuildFts();
+        $this->pdo->exec('BEGIN IMMEDIATE');
+        try {
+            if ($this->ftsNeedsMigration()) {
+                $this->pdo->exec('DROP TABLE IF EXISTS search_fts');
+                $this->pdo->exec('CREATE VIRTUAL TABLE search_fts USING fts5(title, body)');
+                foreach ($this->pdo->query('SELECT id, title, content FROM search_index')->fetchAll() as $row) {
+                    $this->indexFts((int) $row['id'], $row['title'], $row['content']);
+                }
+            }
+            $this->pdo->exec('COMMIT');
+        } catch (\Throwable $e) {
+            $this->pdo->exec('ROLLBACK');
+            throw $e;
         }
     }
 
-    private function rebuildFts(): void
+    /**
+     * True when search_fts is missing or is the old external-content table.
+     */
+    private function ftsNeedsMigration(): bool
     {
-        $this->pdo->beginTransaction();
-        try {
-            $this->pdo->exec('DELETE FROM search_fts');
-            foreach ($this->pdo->query('SELECT id, title, content FROM search_index')->fetchAll() as $row) {
-                $this->indexFts((int) $row['id'], $row['title'], $row['content']);
-            }
-            $this->pdo->commit();
-        } catch (\Throwable $e) {
-            $this->pdo->rollBack();
-            throw $e;
-        }
+        $sql = $this->pdo->query("SELECT sql FROM sqlite_master WHERE name = 'search_fts'")->fetchColumn();
+
+        return $sql === false || str_contains($sql, 'content=search_index');
     }
 
     private function indexFts(int $id, string $title, string $html): void
