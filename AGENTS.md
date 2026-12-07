@@ -34,7 +34,9 @@ docker compose exec php php vendor/bin/phpunit     # run the test suite
   the server, `make update` pulls, clears the cache, and re-indexes in one run.
   It does **not** rebuild images or reinstall vendor: after a change to
   `docker/`, `php.ini` or `composer.lock` (and periodically, for base-image
-  patches), deploy with `make upgrade` instead.
+  patches), deploy with `make upgrade` instead. The php image also carries the
+  search model (`/opt/models/potion-base-8M`, pinned by revision and hash in
+  `docker/php/Dockerfile`), so it arrives with `make upgrade` too.
 
 ## TDD-first: every change starts with a test
 
@@ -48,18 +50,24 @@ docker compose exec php php vendor/bin/phpunit     # run the test suite
 ## Architecture: what lives where
 
 - **Content** (`content/articles/`): the blog posts — Markdown + YAML
-  frontmatter (`title`, `date`, `description`, `tags`). The filesystem is the
-  editor. Frontmatter `description` doubles as the SEO meta description.
+  frontmatter (`title`, `date`, `description`, `tags`, `pinned`). The filesystem
+  is the editor. Frontmatter `description` doubles as the SEO meta description.
 - **Indexing** (`src/Command/SyncCommand.php`): scans `/content`, parses via
   `src/Service/ContentParser.php`, upserts into the `search_index` table through
-  `src/Repository/ArticleRepository.php`. If `AI_KEY` is set, it also stores
-  1536-dim embeddings for semantic search.
-- **HTTP** (`src/Controller/`): `WebController` (`/`, `/about`,
-  `/article/{slug}`), `SearchController` (`GET /api/search?q=` — hybrid
-  semantic/FTS), `SitemapController` (`/sitemap.xml`, rendered live from the
-  index).
-- **Theme** (`src/Themes/default/`): Twig templates (base, index, about,
-  article, sitemap). The 404 page override lives in
+  `src/Repository/ArticleRepository.php`, which keeps the FTS5 index of title
+  and plain text current. It also splits each article into passages
+  (`src/Service/Chunker.php`) and embeds them into `search_chunks` with a local
+  Model2Vec model run in plain PHP (`src/Embedding/`, no API key, CPU only).
+  Without the model it warns and indexes for full-text only.
+- **HTTP** (`src/Controller/`): `WebController` (`/` lists only pinned
+  articles, `/articles` lists all and searches with `?q=`, `/about`,
+  `/article/{slug}`), `SearchController` (`GET /api/search?q=`, JSON),
+  `SitemapController` (`/sitemap.xml`, rendered live from the index). Both
+  searches go through `src/Service/ArticleSearch.php`: semantic best-passage
+  and FTS5 results merged by reciprocal rank fusion, FTS5 alone when the model
+  is unavailable.
+- **Theme** (`src/Themes/default/`): Twig templates (base, index, articles,
+  about, article, sitemap; `_article_list` is the shared "transmissions" box). The 404 page override lives in
   `src/Themes/default/bundles/TwigBundle/Exception/`. `base.html.twig` exposes
   `title` and `description` blocks; static assets go through the `asset_v()`
   Twig function (`src/Twig/AssetExtension.php`), which appends an mtime query
@@ -70,7 +78,7 @@ docker compose exec php php vendor/bin/phpunit     # run the test suite
   `prefers-reduced-motion` and pausing on hidden tabs); `js/lightbox.js` opens
   article images full-size. About-page imagery lives in `public/shared/img/`.
 - **Config** (`config/services.yaml`): explicit wiring for `$databasePath`,
-  `$contentDir`, `$siteBaseUrl`. Test overrides live in `services_test.yaml`
+  `$contentDir`, `$siteBaseUrl`, `$modelDir` (`embedding_model_dir`). Test overrides live in `services_test.yaml`
   / `when@test` (tests use `data/test.db`).
 
 ## How to add or edit content (step by step)
@@ -87,6 +95,7 @@ the project to figure this out; the whole flow is:
    date: 2026-08-20
    description: One-line summary (becomes the SEO meta description).
    tags: [tag-a, tag-b]
+   pinned: true    # optional: also list it on the home page
    ---
 
    Body in Markdown...
@@ -98,8 +107,8 @@ the project to figure this out; the whole flow is:
    docker compose exec php php bin/console app:sync
    ```
 
-3. **Verify:** the article appears on `/` and at `/article/<slug>`, and in
-   `/sitemap.xml`.
+3. **Verify:** the article appears on `/articles` (and on `/` if pinned), at
+   `/article/<slug>`, in `/sitemap.xml`, and in a search on `/articles?q=`.
 
 Mechanics you'd otherwise have to dig out of the code:
 
@@ -115,14 +124,18 @@ Mechanics you'd otherwise have to dig out of the code:
 - **`app:sync` only upserts** — it never deletes. To remove an article, delete
   the `.md` file **and** rebuild the index:
   `rm data/app.db && docker compose exec php php bin/console app:sync`.
-- The `date` drives ordering on the index page and `lastmod` in the sitemap
-  (dateless articles fall back to their indexed-at time).
+- **`pinned: true`** (also `yes` or `1`) puts an article on the home page, which
+  lists only pinned articles; every article is on `/articles`. Delete the line
+  and re-sync to unpin. Keep the pinned set small, a handful of articles.
+- The `date` drives ordering on `/` and `/articles` and `lastmod` in the
+  sitemap (dateless articles fall back to their indexed-at time).
 
 ## Where to make changes (task → location)
 
 | Task | Where |
 | --- | --- |
 | Add/edit an article | `content/articles/*.md`, then `app:sync` |
+| Pin/unpin an article on the home page | `pinned: true` in its frontmatter, then `app:sync` |
 | Change page markup / layout | `src/Themes/default/*.html.twig` |
 | Change the visual theme | `public/assets/css/dedsec.css` |
 | Change the generative background | `public/assets/js/aleph.js` |
@@ -130,8 +143,9 @@ Mechanics you'd otherwise have to dig out of the code:
 | Change the About page | `src/Themes/default/about.html.twig`, imagery in `public/shared/img/` |
 | Change the 404 page | `src/Themes/default/bundles/TwigBundle/Exception/` |
 | Change routes or page logic | `src/Controller/WebController.php` |
-| Change search behaviour | `src/Controller/SearchController.php`, `src/Repository/ArticleRepository.php` |
-| Change indexing / frontmatter handling | `src/Command/SyncCommand.php`, `src/Service/ContentParser.php` |
+| Change search behaviour | `src/Service/ArticleSearch.php`, `src/Controller/SearchController.php`, `src/Repository/ArticleRepository.php` |
+| Change the embedding model | `src/Embedding/`, `docker/php/Dockerfile` (revision + hashes), `tests/Fixtures/model2vec-reference.json` |
+| Change indexing / frontmatter handling | `src/Command/SyncCommand.php`, `src/Service/ContentParser.php`, `src/Service/Chunker.php` |
 | Change DB schema | `src/Repository/ArticleRepository.php` (schema is created there) |
 | Add a Twig function/filter | `src/Twig/` |
 | Change service wiring / parameters | `config/services.yaml` (+ `services_test.yaml` for tests) |

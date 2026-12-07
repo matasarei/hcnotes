@@ -43,14 +43,15 @@
 
 ### A. Indexing Engine (`app:sync`)
 1. **Recursion:** Scan `/content` for `.md` files.
-2. **Parsing:** Extract YAML Frontmatter (title, date, tags, description) and Markdown body.
-3. **Database:** Upsert into `search_index` table (slug, title, content, tags, embedding).
-4. **Embeddings:** If `AI_KEY` exists, generate 1536-dim vectors for the content.
+2. **Parsing:** Extract YAML Frontmatter (title, date, tags, description, pinned) and Markdown body.
+3. **Database:** Upsert into `search_index` table (slug, title, content, tags, pinned), keeping an FTS5 index of title and plain text current in the same transaction.
+4. **Embeddings:** Split each article into passages (title + description, then groups of paragraphs of 120-200 words) and embed them into `search_chunks` with a local Model2Vec static model (`minishlab/potion-base-8M`, 256 dims), run in plain PHP: WordPiece tokenizer, one matrix row per token, mean, unit length. No API key, CPU only; the model is baked into the php image. Without it, sync warns and indexes for full-text only.
 
-### B. Hybrid Search API (`GET /api/search?q=`)
-1. **Semantic:** If embeddings are present, use Cosine Similarity.
-2. **Fallback:** SQL `LIKE` or FTS5 on `title` and `content`.
-3. **Output:** JSON array of matching article metadata.
+### B. Hybrid Search (`GET /articles?q=`, `GET /api/search?q=`)
+1. **Semantic:** Embed the query; an article scores its best passage by cosine similarity, above a calibrated floor. The passage is the snippet.
+2. **Full-text:** FTS5 over title and plain text, user input reduced to quoted words; all words first, any word when nothing matches all.
+3. **Merge:** Reciprocal rank fusion of both lists. On any embedding error, full-text alone.
+4. **Output:** `/articles?q=` renders results (`noindex,follow`); the API returns a JSON array of article metadata with a `snippet`.
 
 ### C. Infrastructure & Hosting
 - **Nginx:** Config lives in `docker/nginx/nginx.conf`. Serves `public/` as root with `try_files $uri /index.php$is_args$args`.
