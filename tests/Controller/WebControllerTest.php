@@ -292,6 +292,19 @@ class WebControllerTest extends WebTestCase
         $this->assertStringContainsStringIgnoringCase('no transmissions match', $crawler->filter('.notes')->text());
     }
 
+    public function testAnOverlongQueryIsShownAsItWasSearched(): void
+    {
+        $client = static::createClient();
+        $crawler = $client->request('GET', '/articles?q=' . str_repeat('a', 250));
+
+        $this->assertResponseIsSuccessful();
+        $this->assertSame(
+            str_repeat('a', \App\Service\ArticleSearch::MAX_QUERY_LENGTH),
+            $crawler->filter('input[name="q"]')->attr('value'),
+            'The box shows the query that was actually searched'
+        );
+    }
+
     public function testNavAndArticleBackLinkPointToTheArticleList(): void
     {
         $client = static::createClient();

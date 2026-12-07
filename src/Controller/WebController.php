@@ -29,7 +29,8 @@ class WebController extends AbstractController
     #[Route('/articles', name: 'articles', methods: ['GET'])]
     public function articles(Request $request): Response
     {
-        $query = trim($request->query->getString('q'));
+        // Cut as ArticleSearch cuts it, so the page shows the query that was searched.
+        $query = trim(mb_substr(trim($request->query->getString('q')), 0, ArticleSearch::MAX_QUERY_LENGTH));
         $articles = $query === '' ? $this->repository->findAll() : $this->search->search($query);
 
         return $this->render('articles.html.twig', [
