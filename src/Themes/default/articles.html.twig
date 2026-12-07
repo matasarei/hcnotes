@@ -1,0 +1,41 @@
+{% extends 'base.html.twig' %}
+
+{% block title %}Articles — HCNOTES{% endblock %}
+{% block description %}Every article on HCNOTES by Yevhen Matasar, software engineer: software development, AI agents, planning and the things I build on the side.{% endblock %}
+{% block head_extra %}
+    {# A results page is a view of /articles (the canonical), not a page of its own. #}
+    {% if q %}<meta name="robots" content="noindex,follow">{% endif %}
+{% endblock %}
+
+{% block content %}
+<section class="listing">
+    <div class="terminal">
+        <div class="terminal__bar">
+            <span class="dot dot--gl"></span>
+            <span class="dot dot--a2"></span>
+            <span class="dot dot--gr"></span>
+            <span class="path">~/hcnotes/transmissions — ssh</span>
+        </div>
+        <div class="terminal__body">
+            <p class="line"><span class="prompt"></span><span class="cmd">ls -t transmissions/</span></p>
+            <h1 class="listing__h">Articles</h1>
+            <p class="intro">Everything written here, newest first. Search by topic or by words.</p>
+            <form class="search" method="get" action="/articles" role="search">
+                <label class="search__label" for="search-q"><span class="prompt"></span>grep</label>
+                <input class="search__input" id="search-q" type="search" name="q" value="{{ q }}"
+                       maxlength="200" placeholder="planning, agents, keyboard…" autocomplete="off">
+                <button class="search__go" type="submit">run</button>
+            </form>
+        </div>
+    </div>
+
+    {% include '_article_list.html.twig' with {
+        heading: q
+            ? articles|length ~ (articles|length == 1 ? ' match' : ' matches') ~ ' for "' ~ q ~ '"'
+            : articles|length ~ ' transmissions',
+        articles: articles,
+        empty_text: q ? 'No transmissions match. Try other words, or browse the full list.' : null,
+        all_link: q ? 'all transmissions ›' : null,
+    } only %}
+</section>
+{% endblock %}

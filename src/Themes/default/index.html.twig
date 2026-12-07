@@ -41,21 +41,12 @@
         </div>
     </div>
 
-    {% if articles is defined and articles is not empty %}
-    <div class="notes">
-        <div class="notes__h">transmissions</div>
-        <ul>
-            {% for article in articles %}
-            <li>
-                <a href="/article/{{ article.slug }}">{{ article.title }}</a>
-                <small>
-                    {{ article.date }}
-                    {% for tag in article.tagsArray %}<span class="tag">{{ tag }}</span>{% endfor %}
-                </small>
-            </li>
-            {% endfor %}
-        </ul>
-    </div>
+    {% if total > 0 %}
+    {% include '_article_list.html.twig' with {
+        heading: 'pinned transmissions',
+        articles: articles,
+        all_link: 'all ' ~ total ~ ' transmissions ›',
+    } only %}
     {% endif %}
 
     <p class="credit">

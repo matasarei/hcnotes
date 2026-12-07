@@ -51,7 +51,8 @@ a timeline of how I remember each stage.
 
 - **Backend:** PHP 8.4, [Symfony 7](https://symfony.com) Flex micro-kernel
 - **Content:** Markdown + YAML frontmatter, parsed with Parsedown
-- **Index/search:** SQLite (rebuildable from files via `app:sync`)
+- **Index/search:** SQLite FTS5 + local semantic search (Model2Vec `potion-base-8M`
+  run in plain PHP, no API key), rebuildable from files via `app:sync`
 - **Templating:** Twig (theme in `src/Themes/default`)
 - **Frontend:** hand-written CSS + vanilla JS `<canvas>` — **no build step, no npm**
 - **Infra:** Docker (PHP-FPM Alpine + Nginx)

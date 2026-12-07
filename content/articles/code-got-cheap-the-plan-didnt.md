@@ -3,6 +3,7 @@ title: Code Got Cheap. The Plan Didn't.
 date: 2026-08-01
 description: Code got cheap to write, not to own. What's still expensive is the intent, the plan and the judgement, and the harness that makes an agent build things fast and right.
 tags: [ai, agents, skills, harness, architecture]
+pinned: true
 ---
 
 > **TL;DR** - Frameworks existed because code was expensive. AI made code cheap, so

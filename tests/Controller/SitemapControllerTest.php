@@ -34,6 +34,7 @@ class SitemapControllerTest extends WebTestCase
 
         $this->assertContains($baseUrl . '/', $locs);
         $this->assertContains($baseUrl . '/about', $locs);
+        $this->assertContains($baseUrl . '/articles', $locs);
 
         foreach ($locs as $loc) {
             $this->assertStringStartsWith($baseUrl, $loc, 'All URLs must use site_base_url');
@@ -121,5 +122,28 @@ class SitemapControllerTest extends WebTestCase
             '/api/search',
             $client->getResponse()->getContent()
         );
+    }
+
+    public function testHomeLastmodFollowsPinnedArticlesAndListFollowsAll(): void
+    {
+        $client = static::createClient();
+
+        /** @var \App\Repository\ArticleRepository $repo */
+        $repo = static::getContainer()->get(\App\Repository\ArticleRepository::class);
+        $repo->upsert(['slug' => 'sitemap-pinned-test', 'title' => 'Pinned', 'content' => '<p>x</p>', 'date' => '2026-04-04', 'pinned' => 1]);
+        $repo->upsert(['slug' => 'sitemap-newest-test', 'title' => 'Newest', 'content' => '<p>x</p>', 'date' => '2099-01-01']);
+
+        $client->request('GET', '/sitemap.xml');
+        $xml = simplexml_load_string($client->getResponse()->getContent());
+        $baseUrl = static::getContainer()->getParameter('site_base_url');
+
+        $lastmod = [];
+        foreach ($xml->url as $url) {
+            $lastmod[(string) $url->loc] = (string) $url->lastmod;
+        }
+
+        $this->assertSame('2099-01-01', $lastmod[$baseUrl . '/articles'], '/articles changes whenever any article does');
+        $this->assertSame($repo->findPinned()[0]['date'], $lastmod[$baseUrl . '/'], '/ changes only with the pinned articles');
+        $this->assertNotSame('2099-01-01', $lastmod[$baseUrl . '/']);
     }
 }

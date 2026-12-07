@@ -3,8 +3,11 @@
 namespace App\Tests\Command;
 
 use App\Command\SyncCommand;
+use App\Embedding\Embedder;
 use App\Repository\ArticleRepository;
+use App\Service\Chunker;
 use App\Service\ContentParser;
+use App\Tests\Fixtures\FakeEmbedder;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Console\Application;
 use Symfony\Component\Console\Tester\CommandTester;
@@ -34,9 +37,15 @@ class SyncCommandTest extends TestCase
         @rmdir($this->contentDir);
     }
 
-    private function createCommand(): CommandTester
+    private function createCommand(?Embedder $embedder = null): CommandTester
     {
-        $command = new SyncCommand($this->repo, new ContentParser(), $this->contentDir);
+        $command = new SyncCommand(
+            $this->repo,
+            new ContentParser(),
+            $embedder ?? new FakeEmbedder(['test' => 0]),
+            new Chunker(),
+            $this->contentDir,
+        );
         $application = new Application();
         $application->add($command);
         return new CommandTester($application->find('app:sync'));
@@ -138,5 +147,76 @@ MD);
 
         $article = $this->repo->findBySlug('articles-update');
         $this->assertSame('Updated', $article['title']);
+    }
+
+    public function testSyncReadsThePinnedFlagFromFrontmatter(): void
+    {
+        $files = [
+            'pinned.md'  => "pinned: true\n",
+            'yes.md'     => "pinned: Yes\n",
+            'one.md'     => "pinned: 1\n",
+            'false.md'   => "pinned: false\n",
+            'absent.md'  => '',
+        ];
+        foreach ($files as $name => $line) {
+            file_put_contents($this->contentDir . '/articles/' . $name, "---\ntitle: {$name}\n{$line}---\nBody");
+        }
+
+        $this->createCommand()->execute([]);
+
+        $this->assertSame(1, (int) $this->repo->findBySlug('articles-pinned')['pinned']);
+        $this->assertSame(1, (int) $this->repo->findBySlug('articles-yes')['pinned']);
+        $this->assertSame(1, (int) $this->repo->findBySlug('articles-one')['pinned']);
+        $this->assertSame(0, (int) $this->repo->findBySlug('articles-false')['pinned']);
+        $this->assertSame(0, (int) $this->repo->findBySlug('articles-absent')['pinned']);
+    }
+
+    public function testRemovingThePinnedLineUnpinsOnTheNextSync(): void
+    {
+        $path = $this->contentDir . '/articles/flip.md';
+        file_put_contents($path, "---\ntitle: Flip\npinned: true\n---\nBody");
+        $tester = $this->createCommand();
+        $tester->execute([]);
+        $this->assertSame(1, (int) $this->repo->findBySlug('articles-flip')['pinned']);
+
+        file_put_contents($path, "---\ntitle: Flip\n---\nBody");
+        $tester->execute([]);
+        $this->assertSame(0, (int) $this->repo->findBySlug('articles-flip')['pinned']);
+    }
+
+    private function chunksOf(string $slug): array
+    {
+        return array_values(array_filter($this->repo->allChunks(), fn ($c) => $c['slug'] === $slug));
+    }
+
+    public function testSyncStoresEmbeddedChunksPerArticle(): void
+    {
+        file_put_contents($this->contentDir . '/articles/chunked.md', "---\ntitle: Chunked\ndescription: A test\n---\nFirst paragraph.\n\nSecond paragraph.");
+
+        $tester = $this->createCommand();
+        $tester->execute([]);
+        $chunks = $this->chunksOf('articles-chunked');
+
+        $this->assertSame('Chunked. A test', $chunks[0]['text']);
+        $this->assertStringContainsString('Second paragraph.', $chunks[1]['text']);
+        $this->assertEqualsWithDelta([1.0, 0.0, 0.0, 0.0], $chunks[0]['vector'], 1e-6);
+
+        $tester->execute([]);
+        $this->assertCount(count($chunks), $this->chunksOf('articles-chunked'), 'A re-sync replaces chunks, never doubles them');
+    }
+
+    public function testSyncWithoutTheModelStillIndexesForFullTextSearch(): void
+    {
+        file_put_contents($this->contentDir . '/articles/one.md', "---\ntitle: One\n---\nAlpha");
+        file_put_contents($this->contentDir . '/articles/two.md', "---\ntitle: Two\n---\nBravo");
+
+        $tester = $this->createCommand(FakeEmbedder::unavailable());
+        $tester->execute([]);
+
+        $this->assertSame(0, $tester->getStatusCode(), 'A missing model is a warning, not a failed sync');
+        $this->assertStringContainsString('Synced 2 article', $tester->getDisplay());
+        $this->assertSame(1, substr_count($tester->getDisplay(), 'full-text only'), 'One warning, not one per article');
+        $this->assertSame(['articles-two'], array_column($this->repo->searchFts('"bravo"', 20), 'slug'));
+        $this->assertSame([], $this->repo->allChunks());
     }
 }

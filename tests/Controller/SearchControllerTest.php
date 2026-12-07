@@ -57,5 +57,6 @@ class SearchControllerTest extends WebTestCase
         $this->assertArrayHasKey('title', $first);
         $this->assertArrayHasKey('tags', $first);
         $this->assertIsArray($first['tags']);
+        $this->assertArrayHasKey('snippet', $first);
     }
 }

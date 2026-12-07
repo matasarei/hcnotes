@@ -3,6 +3,7 @@ title: I Was Painting, Not Programming
 date: 2026-09-11
 description: For more than ten years I turned business wishes into code by hand, weighing every detail as I typed. With AI that stopped working. Why a written plan beats vibe-coding, and why it lets a 30B model on a laptop do real work.
 tags: [ai, agents, planning, skills, local-models]
+pinned: true
 ---
 
 > **TL;DR** - A ticket brings a wish from the business, not a plan. Before

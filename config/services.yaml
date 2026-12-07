@@ -3,6 +3,9 @@ parameters:
     data_dir: '%kernel.project_dir%/data'
     database_path: '%kernel.project_dir%/data/app.db'
     site_base_url: '%env(SITE_BASE_URL)%'
+    # Model2Vec potion-base-8M, baked into the php image (docker/php/Dockerfile).
+    # Without it search runs on full-text only.
+    embedding_model_dir: '/opt/models/potion-base-8M'
 
 when@test:
     parameters:
@@ -23,6 +26,12 @@ services:
     App\Repository\ArticleRepository:
         arguments:
             $databasePath: '%database_path%'
+
+    App\Embedding\StaticModelEmbedder:
+        arguments:
+            $modelDir: '%embedding_model_dir%'
+
+    App\Embedding\Embedder: '@App\Embedding\StaticModelEmbedder'
 
     App\Command\SyncCommand:
         arguments:
