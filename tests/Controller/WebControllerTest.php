@@ -469,14 +469,17 @@ class WebControllerTest extends WebTestCase
             // browsers; the explicit role keeps the repos announced as a list.
             $this->assertSame('list', $stack->filter('.stack__repos')->attr('role'), "Stack \"$title\" repo list needs role=list");
 
-            $links = $stack->filter('.stack__repos a[href^="https://github.com/"]');
-            $this->assertGreaterThan(0, $links->count(), "Stack \"$title\" must link a repository that proves it");
+            $links = $stack->filter('.stack__repos a');
+            $this->assertGreaterThan(0, $links->count(), "Stack \"$title\" must link a project that proves it");
             $links->each(function ($link): void {
-                // The label names the repository, and the link must go to it (or into it).
-                $repoUrl = 'https://github.com/' . trim($link->text());
+                // The label names the repository, and the link must go to it (or into it),
+                // or to that repository's GitHub Pages site.
+                $repo = trim($link->text());
+                $repoUrl = 'https://github.com/' . $repo;
+                $pageUrl = vsprintf('https://%s.github.io/%s/', explode('/', $repo, 2));
                 $href = (string) $link->attr('href');
                 $this->assertTrue(
-                    $href === $repoUrl || str_starts_with($href, $repoUrl . '/'),
+                    $href === $repoUrl || $href === $pageUrl || str_starts_with($href, $repoUrl . '/'),
                     "Link \"$href\" must point at the repository its label names ($repoUrl)"
                 );
                 // A deep link into this very repository must name a file that exists here.
@@ -500,7 +503,7 @@ class WebControllerTest extends WebTestCase
         $ai = $crawler->filter('.about .stack--ai');
         $this->assertSame(1, $ai->count(), 'The About page must have one AI stack');
 
-        foreach (['grinchenkoedu/claude-skills', 'matasarei/lectern', 'matasarei/quest-hud'] as $repo) {
+        foreach (['grinchenkoedu/gku-skills', 'matasarei/pi-dev-skills'] as $repo) {
             $this->assertSame(
                 1,
                 $ai->filter(sprintf('.stack__repos a[href="https://github.com/%s"]', $repo))->count(),
@@ -508,10 +511,36 @@ class WebControllerTest extends WebTestCase
             );
         }
 
+        // claude-skills became gku-skills, which absorbed the archived antigravity-skills.
+        foreach (['grinchenkoedu/claude-skills', 'grinchenkoedu/antigravity-skills'] as $repo) {
+            $this->assertSame(
+                0,
+                $crawler->filter(sprintf('a[href="https://github.com/%s"]', $repo))->count(),
+                "The About page must not link the retired $repo"
+            );
+        }
+
         $note = $ai->filter('.stack__note');
         $this->assertSame(1, $note->count(), 'The AI stack must name its private work in a note');
         $this->assertStringContainsString('Not public', $note->text());
         $this->assertStringContainsString('team harness', $note->text());
+    }
+
+    /**
+     * Projects with a page of their own link there instead of the repository.
+     */
+    public function testAboutPageLinksProjectPagesInsteadOfRepos(): void
+    {
+        $client = static::createClient();
+        $crawler = $client->request('GET', '/about');
+
+        $this->assertResponseIsSuccessful();
+        foreach (['lectern', 'quest-hud', 'cube-remix'] as $project) {
+            $page = $crawler->filter(sprintf('.stack__repos a[href="https://matasarei.github.io/%s/"]', $project));
+            $this->assertSame(1, $page->count(), "$project must link its project page");
+            $this->assertSame("matasarei/$project", trim($page->text()));
+            $this->assertSame(0, $crawler->filter(sprintf('a[href="https://github.com/matasarei/%s"]', $project))->count());
+        }
     }
 
     /**
