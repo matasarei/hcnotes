@@ -645,6 +645,7 @@ body.lightbox-open { overflow: hidden; }
 .b-js     { --bc: #f4ff3a; }   /* yellow  → toxic lime    */
 .b-three  { --bc: #9fffe0; }   /* three.js → pale mint    */
 .b-pixi   { --bc: #ff4fd8; }   /* pixi pink → neon pink   */
+.b-wasm   { --bc: #9d7bff; }   /* wasm violet → neon violet */
 /* earlier work (no public repos) */
 .b-go     { --bc: #2de2e6; }   /* gopher cyan             */
 .b-node   { --bc: #57ff3a; }   /* green   → toxic green   */
